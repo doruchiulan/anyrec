@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import Foundation
 
 public enum RecordingImport {
@@ -120,17 +121,24 @@ public enum RecordingImport {
     }
 
     private static func publish(_ stage: URL, in root: URL, named name: String) throws -> URL {
-        for attempt in 0..<3 {
+        while true {
             try Task.checkCancellation()
             let folder = RecordingLayout.uniqueName(name, in: root)
             let destination = root.appendingPathComponent(folder, isDirectory: true)
-            do {
-                try FileManager.default.moveItem(at: stage, to: destination)
-                return destination
-            } catch let error as CocoaError where error.code == .fileWriteFileExists && attempt < 2 {
-                continue
+            let result = stage.withUnsafeFileSystemRepresentation { source in
+                destination.withUnsafeFileSystemRepresentation { target in
+                    renamex_np(source, target, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
+                }
             }
+            if result == 0 { return destination }
+            if result == EEXIST, FileManager.default.fileExists(atPath: destination.path) { continue }
+            if result == ENOTSUP {
+                // Use a unique destination on volumes without exclusive rename.
+                let fallback = root.appendingPathComponent("\(name) (\(UUID()))", isDirectory: true)
+                try FileManager.default.moveItem(at: stage, to: fallback)
+                return fallback
+            }
+            throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO)
         }
-        throw CocoaError(.fileWriteFileExists)
     }
 }
