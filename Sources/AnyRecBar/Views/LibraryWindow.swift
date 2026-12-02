@@ -57,9 +57,11 @@ struct LibraryView: View {
                 ContentUnavailableView {
                     Label("No Recording Selected", systemImage: "waveform")
                 } description: {
-                    Text("Choose a recording, or start a new one.")
+                    Text("Choose a recording, start a new one, or import a file.")
                 } actions: {
                     NewRecordingButton(controller: controller) { Text(Wording.newRecording(video: true)) }
+                    Button("Import Audio or Video…") { controller.importMediaPanel() }
+                        .disabled(!controller.canImportMedia)
                 }
             }
         }
@@ -92,6 +94,22 @@ struct LibraryView: View {
         .alert("Meeting sync", isPresented: Binding(get: { controller.team.error != nil }, set: { if !$0 { controller.team.error = nil } })) {
             Button("OK") { controller.team.error = nil }
         } message: { Text(controller.team.error ?? "") }
+        .alert("Some files couldn't be imported", isPresented: Binding(
+            get: { controller.mediaImportError != nil }, set: { if !$0 { controller.mediaImportError = nil } }
+        )) {
+            Button("OK") { controller.mediaImportError = nil }
+        } message: { Text(controller.mediaImportError ?? "") }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let progress = controller.mediaImportProgress {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                    Text(progress)
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
+            }
+        }
         .sheet(item: $controller.transcriptRequest) { entry in
             TranscriptGeneration(controller: controller, entry: entry)
         }
@@ -113,6 +131,10 @@ struct LibraryView: View {
         .onChange(of: controller.selection) { _, _ in
             if filter == .shared, controller.selectedEntry != nil { filter = .all }
             if filter == .mine, shared.contains(where: { $0.directory == controller.selection }) { filter = .all }
+        }
+        .onChange(of: controller.importedSelection) {
+            filter = .all
+            query = ""
         }
         .background(LibraryWindowReader { found in if window !== found { window = found } })
         .task { await controller.reloadLibrary() }

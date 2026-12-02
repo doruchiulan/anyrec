@@ -24,7 +24,13 @@ public enum Waveform {
             return peaks
         }
         let plan = OutputPlan(directory: directory)
-        let peaks = peaks(of: [plan.systemAudio, plan.microphone], buckets: columns, duration: duration)
+        let info = RecordingInfo.read(directory)
+        let inputs = if info?.imported?.hasAudio == true, let media = RecordingMedia.merged(in: directory, info: info) {
+            [media]
+        } else {
+            [plan.systemAudio, plan.microphone]
+        }
+        let peaks = peaks(of: inputs, buckets: columns, duration: duration)
         if !peaks.isEmpty, let data = try? JSONEncoder().encode(peaks) {
             try? data.write(to: layout.writeURL(fileName), options: .atomic)
         }

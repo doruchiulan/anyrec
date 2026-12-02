@@ -63,7 +63,11 @@ public enum TranscriptionService {
         let separate = [Track(url: plan.microphone, speaker: .me), Track(url: plan.systemAudio, speaker: .others)]
             .filter { hasAudio($0.url) }
         if !separate.isEmpty { return separate }
-        guard let merged = RecordingMedia.merged(in: plan.directory) else { return [] }
+        let info = RecordingInfo.read(plan.directory)
+        guard info?.imported?.hasAudio != false, let merged = RecordingMedia.merged(in: plan.directory, info: info) else {
+            return []
+        }
+        if info?.imported?.hasAudio == true { return [Track(url: merged, speaker: .others)] }
         return hasAudio(merged) ? [Track(url: merged, speaker: .others)] : []
     }
 
@@ -130,8 +134,9 @@ public enum TranscriptionService {
                 using: ffmpeg)
         else {
             let single = job.tracks[0]
+            let audio = try singleAudio(single.url, in: scratch, using: ffmpeg)
             return Source(
-                url: single.url, regions: AudioEnvelope.of(single.url, using: ffmpeg).map(SpeechRegions.detect) ?? [],
+                url: audio, regions: AudioEnvelope.of(audio, using: ffmpeg).map(SpeechRegions.detect) ?? [],
                 microphone: nil, systemAudio: nil, only: single.speaker, mix: nil
             )
         }
@@ -155,6 +160,18 @@ public enum TranscriptionService {
             url: mix.url, regions: regions, microphone: mic, systemAudio: system,
             only: nil, mix: mix.plan, cache: cacheDirectory(for: job)
         )
+    }
+
+    private static func singleAudio(_ url: URL, in scratch: URL, using ffmpeg: String) throws -> URL {
+        guard url.pathExtension.lowercased() == "mp4" else { return url }
+        let output = scratch.appendingPathComponent(AudioMix.name)
+        // Keep any delay before the first audio sample so transcript timestamps match playback.
+        let result = try Shell.run(ffmpeg, [
+            "-nostdin", "-v", "error", "-i", url.path, "-map", "0:a:0",
+            "-af", "aresample=async=1:first_pts=0", "-ar", "\(AudioMix.sampleRate)", "-ac", "1", output.path,
+        ])
+        guard result.succeeded else { throw TranscriptionError.engineFailed(engine: "ffmpeg", log: result.combined) }
+        return output
     }
 
     /// Where a recording's derived analysis is kept: its own folder, when the tracks are
