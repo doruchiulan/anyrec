@@ -49,7 +49,7 @@ public enum Compression {
     /// back), and not done before. Older folders that keep `screen.mov` beside `call.mp4`
     /// are left as they are.
     public static func candidate(in directory: URL) -> URL? {
-        guard let info = RecordingInfo.read(directory), !info.audioOnly, !info.compressed,
+        guard let info = RecordingInfo.read(directory), !info.audioOnly, !info.compressed, info.imported == nil,
               !FileManager.default.fileExists(atPath: OutputPlan(directory: directory).screen.path),
               let merged = RecordingMedia.merged(in: directory, info: info),
               merged.pathExtension == "mp4"

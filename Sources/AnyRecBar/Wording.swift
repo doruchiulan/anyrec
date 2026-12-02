@@ -88,7 +88,8 @@ enum Wording {
     /// The line under the title where an audio-only recording's picture would be:
     /// "Audio only · Microsoft Teams", or "Audio only · Display" for a whole screen.
     static func audioSurface(of entry: LibraryEntry) -> String {
-        audioSurface(app: entry.info?.appName, display: entry.shared == nil && entry.info.map { $0.bundleID == nil } ?? false)
+        if entry.info?.imported != nil { return audioOnly }
+        return audioSurface(app: entry.info?.appName, display: entry.shared == nil && entry.info.map { $0.bundleID == nil } ?? false)
     }
 
     static func audioSurface(app: String?, display: Bool) -> String {
@@ -602,7 +603,8 @@ enum Wording {
     /// before names were published leaves the name out.
     static func rowSource(of entry: LibraryEntry) -> String {
         let owner = entry.shared.map(\.sharedBy) ?? "You"
-        return [owner, entry.info?.appName, duration(entry.duration)].compactMap { $0 }.joined(separator: " · ")
+        let source = entry.info?.imported == nil ? entry.info?.appName : "Imported"
+        return [owner, source, duration(entry.duration)].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func size(_ bytes: Int64) -> String {

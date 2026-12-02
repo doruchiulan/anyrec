@@ -213,6 +213,11 @@ final class RecordingController {
 
     var isSettingUp: Bool { setupTarget != nil }
     var acceptsProcessing: Bool { !quitting }
+    var mediaImportTask: Task<Void, Never>?
+    var mediaImportProgress: String?
+    var mediaImportError: String?
+    var importedSelection: URL?
+    private(set) var isChangingRecordingsFolder = false
     var transcriptRequest: LibraryEntry?
     /// Set by Recording › Show Speakers: the open recording's page scrolls its Speakers
     /// panel into view and clears it.
@@ -467,10 +472,13 @@ final class RecordingController {
     /// the recordings there. Refused, with the reason in `storageNotice`, while anything is
     /// recording or being processed, or when the folder cannot be used.
     func changeRecordingsFolder(to folder: URL) async {
-        guard phase == .idle, session == nil, working.isEmpty else {
-            storageNotice = "Finish the current recording and its processing before moving recordings."
+        guard phase == .idle, session == nil, working.isEmpty,
+              mediaImportTask == nil, !isChangingRecordingsFolder else {
+            storageNotice = "Wait for recording, import, and processing to finish before moving recordings."
             return
         }
+        isChangingRecordingsFolder = true
+        defer { isChangingRecordingsFolder = false }
         let old = recordingsFolder
         do { try RecordingMigration.validateMove(from: old, to: folder) } catch {
             storageNotice = error.localizedDescription
@@ -960,8 +968,11 @@ final class RecordingController {
         /// launch picks it up again.
         compressor.stop()
         if quitting { return .terminateLater }
-        guard isRecording || phase == .starting || !working.isEmpty else { return .terminateNow }
+        guard isRecording || phase == .starting || !working.isEmpty || mediaImportTask != nil else {
+            return .terminateNow
+        }
         quitting = true
+        mediaImportTask?.cancel()
         Task {
             /// Quitting while the stream is still coming up would reply before there
             /// is anything to stop, and the recording would start into a dying app.
@@ -969,6 +980,7 @@ final class RecordingController {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             await stop()
+            await mediaImportTask?.value
             await processing.waitUntilIdle()
             for task in summaryTasks.values { await task.value }
             sender.reply(toApplicationShouldTerminate: true)

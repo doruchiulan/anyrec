@@ -177,6 +177,11 @@ the background, so another recording can start immediately. Each recording shows
 its progress in the library and its detail page; In Progress lists pending work.
 Local processing runs one recording at a time. Quitting waits for pending work.
 
+Choose **File › Import Audio or Video…** (⇧⌘I) to bring files into the library.
+AnyRec keeps the originals in place and stores playable M4A or MP4 copies. It
+starts a transcript automatically for each file that has audio, using your
+transcription settings.
+
 The reminder above a detected Slack or Teams call has Record and Audio Only buttons
 that start that window directly; the notification shown for other call apps has
 Record and Record Audio Only, which open the window picker. Record Window in the
