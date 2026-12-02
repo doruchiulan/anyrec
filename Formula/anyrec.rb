@@ -2,8 +2,8 @@
 class Anyrec < Formula
   desc "Record calls with video, system audio, microphone and transcripts"
   homepage "https://github.com/doruchiulan/anyrec"
-  url "https://github.com/doruchiulan/anyrec/releases/download/v0.13.2/anyrec-0.13.2-universal.tar.gz"
-  sha256 "23a6c8fd3bb459175aea86d4dc2e329e986af9729c37655a083ce59774619f50"
+  url "https://github.com/doruchiulan/anyrec/releases/download/v0.13.3/anyrec-0.13.3-universal.tar.gz"
+  sha256 "403bc363ac71767fe17e08ea6cf9f4f143fc5d1837ac5099f0425d176bb2236d"
   license "MIT"
 
   # SCStreamConfiguration.captureMicrophone is a Sequoia API with no fallback.
