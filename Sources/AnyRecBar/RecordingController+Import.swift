@@ -23,6 +23,7 @@ extension RecordingController {
         guard canImportMedia, !files.isEmpty else { return }
         let root = recordingsFolder
         let engine = engine, options = transcriptionOptions, summary = summaryRequest
+        let translation = translationRequest
         let date = Date()
         mediaImportTask = Task(priority: .utility) {
             defer {
@@ -38,7 +39,7 @@ extension RecordingController {
                     let entry = try await RecordingImport.copy(file, into: root, at: date)
                     if entry.info?.imported?.hasAudio == true {
                         processing.enqueue(.init(transcribing: entry.directory, engine: engine,
-                                                 options: options, summary: summary))
+                                                 options: options, summary: summary, translation: translation))
                     }
                     await reloadLibrary()
                     if selectNext {

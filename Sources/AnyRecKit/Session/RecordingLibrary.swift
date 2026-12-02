@@ -87,7 +87,8 @@ public enum RecordingLibrary {
             hasUnclaimedLines: current?.transcript.utterances.contains { $0.speaker == .others } == true,
             info: info, customTitle: RecordingTitle.read(in: directory),
             preview: preview(summary: summary, transcript: current?.named),
-            revision: TranscriptStore.revision(of: TranscriptStore.layerFiles(in: directory)),
+            revision: TranscriptStore.revision(of: TranscriptStore.layerFiles(in: directory)
+                + [plan.layout.readURL(TranscriptTranslation.fileName)]),
             noSpeechDetected: TranscriptStore.noSpeechDetected(in: directory))
     }
 
