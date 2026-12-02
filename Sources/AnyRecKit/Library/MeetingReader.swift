@@ -47,6 +47,7 @@ public struct MeetingReader: Sendable {
 struct MeetingSnapshot {
     let directory: URL
     var info: RecordingInfo?
+    var customTitle: String?
     var transcript: Transcript?
     var voices: RecordingVoices?
     var summary: Summary?
@@ -58,6 +59,8 @@ struct MeetingSnapshot {
     init(directory: URL) throws {
         self.directory = directory
         info = read(RecordingInfo.self, file: RecordingInfo.fileName)
+        customTitle = data(RecordingTitle.fileName).flatMap { String(data: $0, encoding: .utf8) }
+            .flatMap(RecordingTitle.cleaned)
         let selectionURL = RecordingLayout(directory: directory).selection
         if FileManager.default.fileExists(atPath: selectionURL.path) {
             if let selection = read(TranscriptStore.Selection.self, file: RecordingLayout.selectionName) {
@@ -168,7 +171,7 @@ struct MeetingSnapshot {
     }
 
     var details: MeetingDetails {
-        MeetingDetails(id: directory.lastPathComponent, title: info?.title ?? directory.lastPathComponent,
+        MeetingDetails(id: directory.lastPathComponent, title: customTitle ?? info?.title ?? directory.lastPathComponent,
             startedAt: RecordingLibrary.started(directory), app: info?.appName,
             transcriptAvailable: transcript != nil, summaryAvailable: summary != nil || summaryMarkdown != nil,
             transcriptGeneration: generation, participantNames: participants.names, warnings: warnings)

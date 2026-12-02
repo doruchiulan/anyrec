@@ -353,6 +353,7 @@ public actor MeetingSync {
             + [TranscriptStore.activeSummary(in: source)].compactMap { $0 }
             + [plan.systemAudio, plan.microphone, plan.microphoneLive]
             + [MixDecision.fileName, Thumbnail.fileName].map(layout.readURL)
-        return files.map { $0.lastPathComponent + ((try? SharedMeeting.stamp($0)) ?? "") }.joined(separator: "|")
+        let stamps = files.map { $0.lastPathComponent + ((try? SharedMeeting.stamp($0)) ?? "") }
+        return (stamps + [RecordingTitle.read(in: source) ?? ""]).joined(separator: "|")
     }
 }

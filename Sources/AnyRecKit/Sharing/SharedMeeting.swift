@@ -85,7 +85,7 @@ public struct SharedMeeting: Codable, Equatable, Sendable {
         let clean = transcript.map { Transcript(utterances: $0.utterances, language: $0.language, engine: "shared") }
         let duration = RecordingLibrary.duration(of: [media])
         var meeting = Self(
-            id: id, title: info?.title ?? source.lastPathComponent,
+            id: id, title: RecordingTitle.title(in: source, info: info),
             started: RecordingLibrary.started(source, info: info), audioOnly: media.pathExtension.lowercased() == "m4a",
             transcript: clean, summary: summary, legacySummary: legacy, mediaStamp: try stamp(media))
         /// The Mac account's full name, the same on every meeting someone shares: the name a
@@ -236,7 +236,7 @@ extension SharedMeeting {
             directory: directory, started: started, duration: duration ?? lines.map(\.end).max() ?? 0,
             bytes: files?.values.reduce(0, +) ?? origin.mediaBytes ?? 0, media: origin.media, audioOnly: audioOnly, tracks: origin.tracks.count + 1,
             transcript: transcript == nil ? nil : manifest, summary: notes == nil ? nil : manifest,
-            unnamedVoices: 0, hasUnclaimedLines: false, info: info,
+            unnamedVoices: 0, hasUnclaimedLines: false, info: info, customTitle: nil,
             preview: summary.map { RecordingLibrary.firstSentence(of: $0.overview) }
                 ?? (lines.isEmpty ? nil : String(lines.prefix(8).map(\.text).joined(separator: " ").prefix(160))),
             revision: nil, noSpeechDetected: false, shared: origin)

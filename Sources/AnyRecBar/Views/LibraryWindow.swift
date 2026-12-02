@@ -113,6 +113,9 @@ struct LibraryView: View {
         .sheet(item: $controller.transcriptRequest) { entry in
             TranscriptGeneration(controller: controller, entry: entry)
         }
+        .sheet(item: $controller.renameRequest) { entry in
+            RecordingRenameSheet(controller: controller, entry: entry)
+        }
 
         /// A narrow window gives up the sidebar, then the inspector (`CompactColumns`).
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in

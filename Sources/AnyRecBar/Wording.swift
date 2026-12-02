@@ -62,7 +62,7 @@ enum Wording {
 
     /// The window's title when it was kept, else when the recording began.
     static func title(of entry: LibraryEntry) -> String {
-        entry.info.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? title(started: entry.started)
+        entry.displayTitle ?? title(started: entry.started)
     }
 
     /// "Today at 10:02 · 38:12 · Microsoft Teams · 1512×982, 30 fps"
@@ -162,8 +162,7 @@ enum Wording {
     /// A list row's bold first line. The second line carries the time, so a recording
     /// with no window title is simply a recording, as an untitled note is a New Note.
     static func rowTitle(of entry: LibraryEntry) -> String {
-        if let title = entry.info?.title, !title.isEmpty { return title }
-        return "Recording"
+        entry.displayTitle ?? "Recording"
     }
 
     /// The line under a list row's title: the time and app when the title is the window's,

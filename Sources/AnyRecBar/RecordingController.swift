@@ -219,6 +219,7 @@ final class RecordingController {
     var importedSelection: URL?
     private(set) var isChangingRecordingsFolder = false
     var transcriptRequest: LibraryEntry?
+    var renameRequest: LibraryEntry?
     /// Set by Recording › Show Speakers: the open recording's page scrolls its Speakers
     /// panel into view and clears it.
     var speakersRequest: URL?
@@ -365,7 +366,7 @@ final class RecordingController {
     /// The title of the recording a voiceprint was named in, when it is still in the library.
     func recordingTitle(folder: String?) -> String? {
         guard let folder else { return nil }
-        return library.first { $0.directory.lastPathComponent == folder || $0.recordingID == folder }?.info?.title
+        return library.first { $0.directory.lastPathComponent == folder || $0.recordingID == folder }?.displayTitle
     }
 
     /// What each summary provider can do on this machine. Finding one is a search of
