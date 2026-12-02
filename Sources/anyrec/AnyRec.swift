@@ -19,7 +19,7 @@ struct AnyRec: AsyncParsableCommand {
         a courtesy, it is the law: say it out loud or post it in the channel before \
         you start.
         """,
-        version: "0.13.1",
+        version: "0.13.2",
         subcommands: [
             Tui.self, Record.self, Transcribe.self, Speakers.self, Echo.self, Timing.self, Compress.self, Sources.self, Doctor.self, MCPCommand.self,
         ],
