@@ -51,6 +51,10 @@ struct LibraryList: View {
     /// The few things done to one recording, in the order they are reached for. Each is
     /// also in the File and Recording menus.
     @ViewBuilder private func menu(for entry: LibraryEntry) -> some View {
+        if entry.shared == nil {
+            Button("Rename…") { controller.requestRename(entry) }
+                .disabled(!controller.canRename(entry))
+        }
         Button("Show in Finder") { controller.reveal(entry) }
         if entry.shared != nil {
             Button("Make a Copy") { controller.team.copy(entry, controller: controller) }

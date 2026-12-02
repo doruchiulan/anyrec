@@ -179,7 +179,10 @@ private struct RecordingPage: View {
                 }
             }
         }
-        .onChange(of: entry) { recording.load(entry) }
+        .onChange(of: entry) { old, new in
+            if old.directory == new.directory { popout?.title = Wording.title(of: new) }
+            recording.load(new)
+        }
     }
 
     private var document: some View {

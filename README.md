@@ -182,6 +182,9 @@ AnyRec keeps the originals in place and stores playable M4A or MP4 copies. It
 starts a transcript automatically for each file that has audio, using your
 transcription settings.
 
+To change a library title, select a recording and choose **File › Rename…**, or
+right-click its row and choose **Rename…**.
+
 The reminder above a detected Slack or Teams call has Record and Audio Only buttons
 that start that window directly; the notification shown for other call apps has
 Record and Record Audio Only, which open the window picker. Record Window in the

@@ -28,7 +28,7 @@ public struct MeetingPublication: Codable, Equatable, Sendable {
     init(source: URL, folder: URL) {
         id = UUID()
         self.folder = folder
-        name = "Meeting " + RecordingMedia.folderName(title: RecordingInfo.read(source)?.title ?? source.lastPathComponent,
+        name = "Meeting " + RecordingMedia.folderName(title: RecordingTitle.title(in: source, info: RecordingInfo.read(source)),
                                         app: nil, started: RecordingLibrary.started(source)) + " " + id.uuidString
     }
 
