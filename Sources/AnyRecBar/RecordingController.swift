@@ -150,6 +150,9 @@ final class RecordingController {
     var summaryProvider = Preferences.summaryProvider {
         didSet { Preferences.summaryProvider = summaryProvider }
     }
+    var transcriptOutputLanguage = Preferences.transcriptOutputLanguage {
+        didSet { Preferences.transcriptOutputLanguage = transcriptOutputLanguage }
+    }
     var summaryLanguage = Preferences.summaryLanguage {
         didSet { Preferences.summaryLanguage = summaryLanguage }
     }
@@ -948,7 +951,7 @@ final class RecordingController {
         phase = .finished
         processing.enqueue(RecordingJobs.Request(
             capture: recording.capture, merge: configuration.mux, engine: configuration.transcribe, options: transcriptionOptions,
-            summary: summaryRequest))
+            summary: summaryRequest, translation: translationRequest))
     }
 
     /// Back to the setup panel, keeping the settings that produced the last recording.

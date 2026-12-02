@@ -217,6 +217,7 @@ struct TranscriptionSettings: View {
                     }
                 }
                 .disabled(!controller.transcribesOnStop)
+                TranscriptOutputPicker(controller: controller)
             }
             EngineSettings(controller: controller)
             TranscriptReviewSettings(controller: controller)
@@ -235,10 +236,6 @@ struct TranscriptionSettings: View {
 struct SummarySettings: View {
     @Bindable var controller: RecordingController
 
-    private static let languages = [
-        "English", "Romanian", "German", "French", "Spanish", "Italian", "Portuguese", "Dutch",
-    ]
-
     var body: some View {
         SettingsPane {
             Section {
@@ -246,7 +243,7 @@ struct SummarySettings: View {
                 Picker("Language", selection: $controller.summaryLanguage) {
                     Text("Same as the call").tag(String?.none)
                     Divider()
-                    ForEach(Self.languages, id: \.self) { Text($0).tag(String?.some($0)) }
+                    ForEach(TranscriptTranslation.languages, id: \.self) { Text($0).tag(String?.some($0)) }
                 }
             }
             Section {

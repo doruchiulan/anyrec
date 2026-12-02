@@ -33,6 +33,7 @@ struct ProcessingStatusView: View {
         case .queued: return "Waiting to process…"
         case .merging: return "Preparing recording…"
         case .transcribing: return "Transcribing…"
+        case .translating: return "Translating transcript…"
         case .finished, nil: return "Processing…"
         }
     }

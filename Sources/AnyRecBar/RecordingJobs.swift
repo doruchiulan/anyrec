@@ -22,37 +22,55 @@ final class RecordingJobs {
         let options: TranscriptionOptions?
         /// The summary the Kit's pass writes after the transcript, when one is wanted.
         var summary: SummaryRequest?
+        let translation: TranscriptTranslation.Request?
 
         var directory: URL { plan.directory }
 
         init(capture: CapturedRecording, merge: Bool, engine: TranscriptionEngine?,
-             options: TranscriptionOptions? = nil, summary: SummaryRequest? = nil) {
+             options: TranscriptionOptions? = nil, summary: SummaryRequest? = nil,
+             translation: TranscriptTranslation.Request? = nil) {
             self.capture = capture
             plan = capture.summary.plan
             self.merge = merge
             self.engine = engine
             self.options = options
             self.summary = summary
+            self.translation = translation
         }
 
         init(transcribing directory: URL, engine: TranscriptionEngine,
-             options: TranscriptionOptions? = nil, summary: SummaryRequest? = nil) {
+             options: TranscriptionOptions? = nil, summary: SummaryRequest? = nil,
+             translation: TranscriptTranslation.Request? = nil) {
             capture = nil
             plan = OutputPlan(directory: directory)
             merge = false
             self.engine = engine
             self.options = options
             self.summary = summary
+            self.translation = translation
+        }
+
+        init(translating directory: URL, request: TranscriptTranslation.Request) {
+            capture = nil
+            plan = OutputPlan(directory: directory)
+            merge = false
+            engine = nil
+            options = nil
+            summary = nil
+            translation = request
         }
     }
 
     struct Result: Sendable {
         let recording: RecordingOutcome?
         let transcript: TranscriptOutcome?
+        let translationFailure: String?
 
-        init(recording: RecordingOutcome? = nil, transcript: TranscriptOutcome?) {
+        init(recording: RecordingOutcome? = nil, transcript: TranscriptOutcome? = nil,
+             translationFailure: String? = nil) {
             self.recording = recording
             self.transcript = transcript
+            self.translationFailure = translationFailure
         }
 
         var issue: String? {
@@ -65,7 +83,7 @@ final class RecordingJobs {
         }
     }
 
-    enum Stage: Int, Sendable { case queued, merging, transcribing, finished }
+    enum Stage: Int, Sendable { case queued, merging, transcribing, translating, finished }
 
     struct Update: Sendable {
         let stage: Stage
@@ -154,9 +172,12 @@ final class RecordingJobs {
         _ request: Request, progress: @escaping @Sendable (Update) -> Void
     ) async -> Result {
         guard let capture = request.capture else {
-            guard let engine = request.engine else { return Result(transcript: nil) }
+            guard let engine = request.engine else {
+                return Result(translationFailure: await translate(request, progress: progress))
+            }
             progress(Update(stage: .transcribing, message: "Transcribing…"))
-            return Result(transcript: await transcribe(request, engine: engine, progress: progress))
+            let transcript = await transcribe(request, engine: engine, progress: progress)
+            return Result(transcript: transcript, translationFailure: await translateWritten(transcript, request, progress: progress))
         }
         progress(Update(stage: .merging, message: "Preparing the recording…"))
         if (request.merge || request.engine != nil), let ffmpeg = Muxer.ffmpegPath() {
@@ -166,7 +187,29 @@ final class RecordingJobs {
         guard let engine = request.engine else { return Result(recording: await merged, transcript: nil) }
         progress(Update(stage: .transcribing, message: "Transcribing…"))
         let transcript = await transcribe(request, engine: engine, progress: progress)
-        return Result(recording: await merged, transcript: transcript)
+        let translationFailure = await translateWritten(transcript, request, progress: progress)
+        return Result(recording: await merged, transcript: transcript, translationFailure: translationFailure)
+    }
+
+    nonisolated private static func translateWritten(
+        _ outcome: TranscriptOutcome, _ request: Request, progress: @escaping @Sendable (Update) -> Void
+    ) async -> String? {
+        guard case .written = outcome else { return nil }
+        return await translate(request, progress: progress)
+    }
+
+    nonisolated private static func translate(
+        _ request: Request, progress: @escaping @Sendable (Update) -> Void
+    ) async -> String? {
+        guard let translation = request.translation else { return nil }
+        do {
+            _ = try await TranscriptTranslation.write(in: request.directory, request: translation) {
+                progress(Update(stage: .translating, message: $0))
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     nonisolated private static func transcribe(

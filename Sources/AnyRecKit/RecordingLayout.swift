@@ -68,7 +68,7 @@ public struct RecordingLayout: Sendable, Equatable {
             return .data
         case "mix.json", "diarization.json", "waveform.json", "thumbnail.jpg", "mix.wav":
             return .cache
-        case "voices.json":
+        case "voices.json", TranscriptTranslation.fileName:
             return .transcripts
         default:
             let generated = ["transcript-", "speakers-", "wording-", "summary-", "voices-", "review-"]
