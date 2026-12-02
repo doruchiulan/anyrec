@@ -25,8 +25,32 @@ struct RecordingImportTests {
 
         let tracks = TranscriptionService.tracks(in: OutputPlan(directory: entry.directory))
         #expect(tracks.map(\.url) == [media])
-        #expect(tracks.map(\.speaker) == [.others])
+        #expect(tracks.map(\.speaker) == [nil])
         #expect(Waveform.of(entry.directory, duration: entry.duration).contains { $0 > 0 })
+    }
+
+    @Test("Imported mixed audio can be separated into distinct speakers", .enabled(if: Muxer.ffmpegPath() != nil))
+    func importedSpeakers() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let source = fixture.directory.appendingPathComponent("Mixed call.wav")
+        try writeAudio(source)
+        let entry = try await RecordingImport.copy(source, into: fixture.library)
+        let tracks = TranscriptionService.tracks(in: OutputPlan(directory: entry.directory))
+        let prepared = try TranscriptionService.prepared(.init(tracks: tracks), progress: { _ in })
+        defer { try? FileManager.default.removeItem(at: prepared.scratch) }
+        let lines = [
+            Utterance(start: 0, end: 0.4, text: "Good morning", speaker: .others),
+            Utterance(start: 0.5, end: 0.9, text: "Hello there", speaker: .others),
+        ]
+        let transcript = Transcript(utterances: lines, language: "en", engine: "whisper")
+        let result = await TranscriptionService.separate(transcript, in: prepared.audio, progress: { _ in },
+            modelsReady: true, diarize: { _ in
+                ([VoiceSegment(voice: "first", start: 0, end: 0.4),
+                  VoiceSegment(voice: "second", start: 0.5, end: 0.9)], [:])
+            }, library: VoiceLibrary())
+        #expect(result.0.map(\.speaker) == [.voice("A"), .voice("B")])
+        #expect(result.1?.voices.count == 2)
     }
 
     @Test("A silent MP4 remains playable without enabling transcription")

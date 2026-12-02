@@ -4,9 +4,9 @@ import Foundation
 public enum TranscriptionService {
     public struct Track: Sendable {
         public let url: URL
-        public let speaker: Speaker
+        public let speaker: Speaker?
 
-        public init(url: URL, speaker: Speaker) {
+        public init(url: URL, speaker: Speaker?) {
             self.url = url
             self.speaker = speaker
         }
@@ -46,7 +46,7 @@ public enum TranscriptionService {
         let regions: [Range<TimeInterval>]
         let microphone: AudioEnvelope?
         let systemAudio: AudioEnvelope?
-        /// Set only when there is a single track, where who spoke is not in question.
+        /// A mixed import has one file but no preset speaker.
         let only: Speaker?
         /// How the tracks went into the mix. Nil when there was no mix.
         let mix: MixPlan?
@@ -67,7 +67,7 @@ public enum TranscriptionService {
         guard info?.imported?.hasAudio != false, let merged = RecordingMedia.merged(in: plan.directory, info: info) else {
             return []
         }
-        if info?.imported?.hasAudio == true { return [Track(url: merged, speaker: .others)] }
+        if info?.imported?.hasAudio == true { return [Track(url: merged, speaker: nil)] }
         return hasAudio(merged) ? [Track(url: merged, speaker: .others)] : []
     }
 
