@@ -96,36 +96,7 @@ enum Wording {
         [audioOnly, app ?? (display ? "Display" : nil)].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The two ways to start, wherever starting is offered: the panel's buttons, the
-    /// call banner, the notification. The window is picked either way.
-    static func record(video: Bool) -> String { video ? "Record Window…" : "Record Audio Only…" }
-
-    /// With a call listed above them, the picker commands are for anything else.
-    static func otherWindow(video: Bool) -> String { video ? "Other Window…" : "Other Window, Audio Only…" }
-
-    /// A listed call's own buttons. The row above them names the call.
-    static func recordCall(video: Bool) -> String { video ? "Record Call" : "Audio Only" }
-
     static func ongoingCalls(_ count: Int) -> String { count == 1 ? "Ongoing Call" : "Ongoing Calls" }
-
-    /// The File menu's copy of a listed call's buttons, which has no row to name the call.
-    static func recordCall(_ call: OngoingCall, video: Bool) -> String {
-        video ? "Record \(call.app.name) Call" : "Record \(call.app.name) Call, Audio Only"
-    }
-
-    /// The same two in the File and Dock menus, which name what they make.
-    static func newRecording(video: Bool) -> String {
-        video ? "New Recording…" : "New Audio-Only Recording…"
-    }
-
-    static func recordHelp(video: Bool) -> String {
-        video
-            ? "Choose a window or display and start recording"
-            : "Choose a window or display and record its sound, without the picture"
-    }
-
-    /// The banner's buttons are short; the banner's question names the call.
-    static func bannerRecord(video: Bool) -> String { video ? "Record" : "Audio Only" }
 
     /// The live panel's line under the window's title.
     /// The line under the recording panel's clock: "Extended LHO EU · Teams · audio only",
@@ -728,10 +699,6 @@ enum Wording {
         (video ? "Recording your \(app.name) call" : "Recording the audio of your \(app.name) call",
          "It stops when the call ends.")
     }
-
-    static let automaticRecordingModes: [(AutomaticRecordingMode, String)] = [
-        (.window, "Window"), (.audioOnly, "Audio only"),
-    ]
 
     /// Under "Record Slack and Teams calls automatically".
     static var automaticRecordingFooter: String {

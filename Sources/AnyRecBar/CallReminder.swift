@@ -4,8 +4,6 @@ import SwiftUI
 
 @MainActor
 final class CallReminder {
-    /// The call window, and whether to keep its picture: the banner offers Record and
-    /// Audio Only side by side.
     private let onRecord: (CaptureChoice?, Bool) -> Void
     private let onChooseWindow: (Bool) -> Void
     /// Automatic recording: the call window, found and checked, ready to capture.

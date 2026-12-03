@@ -45,6 +45,7 @@ struct WordingTests {
         #expect(footer.contains("still get the offer"))
         #expect(footer.contains("doesn't tell the other people"))
         #expect(Wording.automaticRecordingModes.map(\.0) == AutomaticRecordingMode.allCases)
+        #expect(Wording.automaticRecordingModes.map(\.1) == ["Audio & Video", "Audio Only"])
     }
 
     @Test("names the default microphone as the default")
@@ -205,10 +206,12 @@ struct WordingTests {
 
     @Test("names both ways to start, and says an audio-only recording kept no picture")
     func audioOnly() {
-        #expect(Wording.record(video: true) == "Record Window…")
-        #expect(Wording.record(video: false) == "Record Audio Only…")
-        #expect(Wording.newRecording(video: false) == "New Audio-Only Recording…")
-        #expect(Wording.bannerRecord(video: false) == "Audio Only")
+        #expect(Wording.recordingMode(video: true) == "Audio & Video")
+        #expect(Wording.recordingMode(video: false) == "Audio Only")
+        #expect(Wording.newRecording(video: true) == "New Recording (Audio & Video)…")
+        #expect(Wording.newRecording(video: false) == "New Recording (Audio Only)…")
+        #expect(Wording.otherWindow(video: true) == "Other Window (Audio & Video)…")
+        #expect(Wording.otherWindow(video: false) == "Other Window (Audio Only)…")
         #expect(Wording.recordHelp(video: false).contains("without the picture"))
 
         let audio = RecordingInfo(title: "Weekly", bundleID: "com.microsoft.teams2", width: 1512,
