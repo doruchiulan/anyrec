@@ -11,7 +11,7 @@ The demo works offline after the Swift build dependencies are available. Buildin
 
 | Scene | How to replay it |
 | --- | --- |
-| Before the call | Press ⌘1 to show the reminder above the fictional Sketch review call. Choose **Record** or **Audio Only**. |
+| Before the call | Press ⌘1 to show the reminder above the fictional Sketch review call. Choose **Audio & Video** or **Audio Only**. |
 | During the call | Press ⌘2 to restart the timer. The recording panel opens under the menu bar timer with two scripted meter levels. Press Escape to dismiss it and click the timer to reopen it. |
 | After the call | Choose **Stop Recording** or press ⌘3. Click **Not sure who**, play the sample, then choose **Someone else…** and **Robin Vale**. The transcript updates immediately. Quit and reopen to reset the sample. |
 

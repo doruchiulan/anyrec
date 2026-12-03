@@ -59,7 +59,7 @@ struct LibraryView: View {
                 } description: {
                     Text("Choose a recording, start a new one, or import a file.")
                 } actions: {
-                    NewRecordingButton(controller: controller) { Text(Wording.newRecording(video: true)) }
+                    NewRecordingButton(controller: controller) { Text("New Recording…") }
                     Button("Import Audio or Video…") { controller.importMediaPanel() }
                         .disabled(!controller.canImportMedia)
                 }
