@@ -42,6 +42,7 @@ enum Preferences {
         static let summaryLanguage = "summaryLanguage"
         static let transcriptOutputLanguage = "transcriptOutputLanguage"
         static let recordingsFolder = "recordingsFolder"
+        static let formerRecordingsFolders = "formerRecordingsFolders"
     }
 
     static var transcriptionOptions: TranscriptionOptions {
@@ -130,6 +131,16 @@ enum Preferences {
     /// The recordings folder somebody chose, if not the default. Read by `AnyRec mcp`.
     static var recordingsFolder: String? {
         defaults.string(forKey: Key.recordingsFolder).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Folders the recordings were moved out of. Read by `AnyRec mcp`, for entries naming one.
+    static var formerRecordingsFolders: [String] {
+        defaults.stringArray(forKey: Key.formerRecordingsFolders) ?? []
+    }
+
+    static func noteFormerRecordingsFolder(_ folder: String) {
+        let former = formerRecordingsFolders.filter { $0 != folder }
+        defaults.set(former + [folder], forKey: Key.formerRecordingsFolders)
     }
 
     /// "Off" has to survive a relaunch as surely as a choice does, so the transcript

@@ -188,7 +188,10 @@ struct AgentConnectionsTests {
         #expect(MCPLaunch.serving("/Users/me/Desktop/AnyRec Recordings", with: binary).recordings == "/Users/me/Desktop/AnyRec Recordings")
 
         /// The folder written before the recordings moved off the Desktop: gone, so the library is served.
-        #expect(MCPLaunch.serving("/Users/me/Desktop/AnyRec Recordings", with: binary).serves(like: app, library: library, exists: present))
+        let desktop = ["/Users/me/Desktop/AnyRec Recordings"]
+        #expect(MCPLaunch.serving(desktop[0], with: binary).serves(like: app, library: library, former: desktop, exists: present))
+        /// A missing folder that never held the library may be a restricted subset: not the same.
+        #expect(!MCPLaunch.serving("/Volumes/Team", with: binary).serves(like: app, library: library, exists: present))
         #expect(MCPLaunch.serving(library, with: binary).serves(like: app, library: library, exists: present))
         /// A folder that is there and is not the library, another binary, another command: not the same.
         #expect(!MCPLaunch.serving("/Users/me/Elsewhere", with: binary).serves(like: app, library: library, exists: present))
@@ -200,15 +203,18 @@ struct AgentConnectionsTests {
         try write("[mcp_servers.anyrec]\ncommand = \"\(binary)\"\nargs = [\"mcp\", \"--recordings\", \"\(home.path)/gone\"]\n",
                   to: home.appendingPathComponent(".codex/config.toml"))
         let agents = connections(home)
-        #expect(agents.state(of: .codex, for: app, library: library) == .connected)
+        #expect(agents.state(of: .codex, for: app, library: library, former: ["\(home.path)/gone"]) == .connected)
+        #expect(agents.state(of: .codex, for: app, library: library) == .connectedElsewhere(MCPLaunch.serving("\(home.path)/gone", with: binary)))
         #expect(agents.state(of: .codex, for: app) == .connectedElsewhere(MCPLaunch.serving("\(home.path)/gone", with: binary)))
     }
 
-    @Test("the app's server serves the folder it was given while it is there, else the library")
+    @Test("the app's server serves the folder it was given while it is there, else the library it used to be")
     func servedRoot() {
         let library = "/Users/me/Library/Application Support/anyrec/Recordings"
         #expect(MCPTools.root(requested: nil, library: library, exists: { _ in true }) == library)
         #expect(MCPTools.root(requested: "/Volumes/Team", library: library, exists: { _ in true }) == "/Volumes/Team")
-        #expect(MCPTools.root(requested: "/Users/me/Desktop/AnyRec Recordings", library: library, exists: { _ in false }) == library)
+        #expect(MCPTools.root(requested: "/Users/me/Old", library: library, former: ["/Users/me/Old"], exists: { _ in false }) == library)
+        #expect(MCPTools.root(requested: Defaults.legacyOutputRoot, library: library, exists: { _ in false }) == library)
+        #expect(MCPTools.root(requested: "/Volumes/Team", library: library, exists: { _ in false }) == "/Volumes/Team")
     }
 }
