@@ -24,19 +24,23 @@ public struct LibraryEntry: Sendable, Equatable, Identifiable {
     public var hasUnnamedSpeech: Bool { unnamedVoices > 0 || hasUnclaimedLines }
     /// What it was pointed at; nil for a recording made before this was kept.
     public let info: RecordingInfo?
+    public let customTitle: String?
     /// A line of what was said, for a list row: the summary's opening sentence when there
     /// is one, else the transcript's first words. Nil before either exists.
     public let preview: String?
     public let revision: Date?
     public let noSpeechDetected: Bool
+    /// Someone else's recording, read from a team folder. `directory` is then the meeting's
+    /// folder in it, nothing in it may be written, and its files may not be on this Mac yet.
+    public var shared: SharedOrigin? = nil
 
     public var id: URL { directory }
     /// The old-style `rec-…` identity `recording.json` keeps, which a voiceprint's origin
     /// names; nil before the folder was renamed.
     public var recordingID: String? { info?.id }
     public var name: String { directory.lastPathComponent }
-    /// The window's title when there is one, else the folder's name.
-    public var title: String { info?.title ?? name }
+    public var displayTitle: String? { customTitle ?? info.map(\.title).flatMap { $0.isEmpty ? nil : $0 } }
+    public var title: String { customTitle ?? info?.title ?? name }
     /// A file with a picture in it; nil for an audio-only recording.
     public var video: URL? { audioOnly ? nil : media }
 }
@@ -81,8 +85,10 @@ public enum RecordingLibrary {
             transcript: transcript,
             summary: summary, unnamedVoices: current?.unnamedSpeaking ?? 0,
             hasUnclaimedLines: current?.transcript.utterances.contains { $0.speaker == .others } == true,
-            info: info, preview: preview(summary: summary, transcript: current?.named),
-            revision: TranscriptStore.revision(of: TranscriptStore.layerFiles(in: directory)),
+            info: info, customTitle: RecordingTitle.read(in: directory),
+            preview: preview(summary: summary, transcript: current?.named),
+            revision: TranscriptStore.revision(of: TranscriptStore.layerFiles(in: directory)
+                + [plan.layout.readURL(TranscriptTranslation.fileName)]),
             noSpeechDetected: TranscriptStore.noSpeechDetected(in: directory))
     }
 
@@ -129,7 +135,7 @@ public enum RecordingLibrary {
 
     /// The longest of the files that exist: the tracks run side by side, so the longest
     /// is the recording.
-    private static func duration(of files: [URL?]) -> TimeInterval {
+    static func duration(of files: [URL?]) -> TimeInterval {
         files.compactMap { $0 }.filter(exists)
             .map { CMTimeGetSeconds(AVURLAsset(url: $0).duration) }
             .filter { $0.isFinite }.max() ?? 0

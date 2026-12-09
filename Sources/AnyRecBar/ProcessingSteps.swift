@@ -33,14 +33,14 @@ struct ProcessingSteps: Equatable {
             }
             let state: State = finished ? (failed ? .failed : .done)
                 : stage == .merging ? .running
-                : stage == .transcribing ? .done
+                : stage == .transcribing || stage == .translating ? .done
                 : .waiting
             steps.append(Step(title: "Prepare the recording", state: state))
         }
         if transcribes {
             let failed: Bool = if case .failed = result?.transcript { true } else { false }
             let state: State = finished ? (failed ? .failed : .done)
-                : stage == .transcribing ? .running
+                : stage == .transcribing || stage == .translating ? .running
                 : .waiting
             steps.append(Step(title: summarises ? "Transcribe and summarise" : "Transcribe", state: state))
         }

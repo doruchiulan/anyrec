@@ -55,3 +55,10 @@ if [[ "${ANYREC_REQUIRE_NOTARIZATION:-0}" == 1 ]]; then
     spctl --assess --type execute "$APP"
     codesign --verify --strict --check-notarization -R=notarized "$SCRATCH/cli/bin/anyrec"
 fi
+
+if [[ "${ANYREC_SCAN_RELEASE_SECRETS:-0}" == 1 ]]; then
+    find "$APP" "$SCRATCH/cli" -type f -perm -100 -exec strings -a {} + > "$SCRATCH/binary-strings"
+    for target in "$mount" "$SCRATCH/cli" "$SCRATCH/binary-strings" "$DIST/appcast.xml"; do
+        gitleaks dir --no-banner --redact=100 "$target"
+    done
+fi

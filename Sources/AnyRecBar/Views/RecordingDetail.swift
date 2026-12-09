@@ -25,6 +25,9 @@ final class OpenRecording {
     private(set) var legacySummary: String?
     /// The transcript with names in, worked out when it loads rather than on each redraw.
     private(set) var lines: [Utterance] = []
+    private(set) var translation: TranscriptTranslation?
+    var showsOriginalTranscript = false
+    private(set) var translatedLines: [Utterance]?
     /// The inspector's transcript shows only this speaker's lines when set. The People panel
     /// sets it to the lines nobody claimed, which are answered there one by one: 175 of them
     /// laid out in the panel at once slowed the whole page.
@@ -37,10 +40,36 @@ final class OpenRecording {
 
     var directory: URL { playback.entry.directory }
 
+    /// The waveform someone else's recording was published with.
+    private(set) var sharedWaveform: [Float]?
+    /// Someone else's recording as it was last read, so an unchanged one is not laid out again.
+    private(set) var shared: SharedMeeting?
+
+    /// Someone else's recording, all of it from its manifest: nothing here waits for a file.
+    private func load(shared meeting: SharedMeeting, in directory: URL) {
+        guard shared != meeting else { return }
+        shared = meeting
+        transcript = meeting.transcript
+        voices = nil
+        named()
+        desk = SpeakerDesk(shared: meeting.speakers(), directory: directory, controller: controller)
+        summary = nil
+        legacySummary = meeting.legacySummary
+        setSummary(meeting.summary)
+        sharedWaveform = meeting.waveform
+    }
+
     func load(_ entry: LibraryEntry) {
+        if entry.shared != nil {
+            if let meeting = controller.team.meeting(entry.directory) { load(shared: meeting, in: entry.directory) }
+            return
+        }
         let current = RecordingTranscript.read(in: entry.directory)
         transcript = current?.transcript
         voices = current?.voices
+        let nextTranslation = current.flatMap(TranscriptTranslation.read)
+        if translation?.language != nextTranslation?.language { showsOriginalTranscript = false }
+        translation = nextTranslation
         /// The call window's polls do not change once the call is over, and a long call's take
         /// half a second to decode: read once, not on every answer that moves the entry.
         if !observedRead {
@@ -72,6 +101,7 @@ final class OpenRecording {
     /// its label shows the owner's name (`meName`).
     private func named() {
         lines = transcript?.named((voices?.names ?? [:]).filter { $0.key != RecordingVoices.meKey }).utterances ?? []
+        translatedLines = translation?.utterances(for: lines)
         playback.follow(transcript)
     }
 }
@@ -96,7 +126,7 @@ struct RecordingDetail: View {
 /// Opens and closes the inspector. Over the recording while the inspector is closed, and
 /// at the end of the inspector's own toolbar while it is open, so it stays at the window's
 /// trailing edge either way.
-private struct InspectorToggle: View {
+struct InspectorToggle: View {
     @Binding var shown: Bool
 
     var body: some View {
@@ -130,14 +160,17 @@ private struct RecordingPage: View {
     private var transcript: Transcript? { recording.transcript }
     private var voices: RecordingVoices? { recording.voices }
     private var observed: CallParticipants? { recording.observed }
+    private var isShared: Bool { entry.shared != nil }
     private var desk: SpeakerDesk? { recording.desk }
     private var summary: RecordingSummaryPresentation? { recording.summary }
     private var legacySummary: String? { recording.legacySummary }
     private var lines: [Utterance] { recording.lines }
 
     var body: some View {
+        /// No scroll bars on the page or in the inspector: they took a strip of each and
+        /// added nothing a trackpad, wheel or the keyboard does not.
         ResizeViewport {
-            document
+            document.scrollIndicators(.never)
         }
         /// White, like a document; the cards sit on it in a soft grey. Both are system
         /// colours, so Dark Mode turns them into near-black and a lifted grey.
@@ -153,7 +186,10 @@ private struct RecordingPage: View {
                 }
             }
         }
-        .onChange(of: entry) { recording.load(entry) }
+        .onChange(of: entry) { old, new in
+            if old.directory == new.directory { popout?.title = Wording.title(of: new) }
+            recording.load(new)
+        }
     }
 
     private var document: some View {
@@ -163,8 +199,12 @@ private struct RecordingPage: View {
                     header
                     ProcessingStatusView(controller: controller, directory: entry.directory)
                     if entry.media != nil || !playback.available.isEmpty { playerCard }
-                    TranscriptReviewDetails(directory: entry.directory).id(entry.revision)
-                    if transcript != nil { summaryCard.disabled(controller.processing.working.contains(entry.directory)) }
+                    if let shared = recording.shared {
+                        SharedReviewDetails(directory: entry.directory, meeting: shared)
+                    } else {
+                        TranscriptReviewDetails(directory: entry.directory).id(entry.revision)
+                    }
+                    if transcript != nil && (!isShared || summary != nil || legacySummary != nil) { summaryCard.disabled(controller.processing.working.contains(entry.directory)) }
                     speakersSection.id(Self.speakersAnchor)
                 }
                 .padding(.horizontal, 28).padding(.vertical, 22)
@@ -185,11 +225,34 @@ private struct RecordingPage: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Wording.title(of: entry)).font(.system(size: 18, weight: .semibold))
-                RecordingMetadataLine(entry: entry, publication: controller.team.publication(entry))
-                    .id(entry.media ?? entry.directory)
+                RecordingMetadataLine(entry: entry, mark: controller.team.mark(entry), note: controller.team.note(entry))
+                /// Why nothing here can be changed, and the way to a copy that can be.
+                if let shared = entry.shared {
+                    HStack(spacing: 4) {
+                        Label(Wording.sharedBy(shared.sharedBy), systemImage: "person.crop.circle")
+                        Text("·")
+                        Text("View only").help("Only the person who recorded it can change it. Make a Copy to edit your own.")
+                        if controller.team.copying.contains(entry.directory) {
+                            Text("·")
+                            ProgressView().controlSize(.mini)
+                            Text("Making a copy…")
+                        }
+                    }
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
             }
             Spacer()
         }
+    }
+
+    private var copyButton: some View {
+        let copying = controller.team.copying.contains(entry.directory)
+        return Button { controller.team.copy(entry, controller: controller) } label: {
+            Label("Make a Copy", systemImage: "doc.on.doc")
+        }
+        .labelStyle(.iconOnly)
+        .help(copying ? "Copying…" : "Make your own copy, to edit its transcript and summary")
+        .disabled(copying)
     }
 
     @ToolbarContentBuilder private var actions: some ToolbarContent {
@@ -206,12 +269,20 @@ private struct RecordingPage: View {
                 Label("Show in Finder", systemImage: "folder")
             }
             .help("Show in Finder")
-            if entry.transcript != nil && SharedCopy.exists(in: entry.directory) {
+            if !isShared, entry.transcript != nil && SharedCopy.exists(in: entry.directory) {
                 Button("Edit transcript", systemImage: "pencil") { editCopy = true }
             }
-            MeetingSyncButton(team: controller.team, entry: entry)
+            /// One place whoever recorded it, holding the sync button or Make a Copy, so moving
+            /// between one's own recordings and shared ones rebuilds no items. A test build was
+            /// twice stopped selecting a shared recording: SwiftUI re-vended the toolbar's items
+            /// on a focused-values change during layout, which asked for layout again, until
+            /// AppKit gave up ("more Update Constraints in Window passes than there are views").
+            /// Not reproduced since, in 40 tries; what kept the focused values changing is unknown.
+            ZStack {
+                if isShared { copyButton } else { MeetingSyncButton(team: controller.team, entry: entry) }
+            }
             SlackDraftButton(title: Wording.title(of: entry), summary: summary?.markdown ?? legacySummary,
-                            audioOnly: entry.audioOnly, linkFile: RecordingCloud.linkFile(for: entry))
+                            audioOnly: entry.audioOnly, linkFile: isShared ? nil : RecordingCloud.linkFile(for: entry))
                 .background(FileShareAnchor(controller: controller, entry: entry, request: controller.shareRequest))
         }
         /// Only while the inspector is closed; open, the inspector's own toolbar ends with it.
@@ -238,6 +309,9 @@ private struct RecordingPage: View {
             }
             WaveformBar(playback: playback).frame(height: 44)
             controls
+            if let shared = entry.shared, let download = playback.download {
+                SharedDownloadStatus(shared: shared, playback: playback, download: download)
+            }
         }
         .padding(14)
         .card()
@@ -248,11 +322,12 @@ private struct RecordingPage: View {
             VideoSurface(player: playback.player)
                 .aspectRatio(aspect, contentMode: .fit)
                 .frame(maxHeight: 380)
-                .opacity(playback.enabled.contains(.video) ? 1 : 0)
+                .opacity(playback.enabled.contains(.video) && playback.isReady ? 1 : 0)
+                .background { SharedStill(entry: entry, playback: playback) }
                 .background(Color(white: 0.12))
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .frame(maxWidth: .infinity)
-            if controller.showsCaptions, !lines.isEmpty {
+            if controller.showsCaptions, !lines.isEmpty, playback.isReady {
                 Caption(lines: lines, meName: voices?.meName, playback: playback)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .padding(.horizontal, 24).padding(.bottom, 14)
@@ -270,6 +345,8 @@ private struct RecordingPage: View {
                     .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 7))
             }
             .buttonStyle(.plain).padding(8)
+            .disabled(!playback.isReady)
+            .opacity(playback.isReady ? 1 : 0)
             .help("Open in its own window, with Picture in Picture")
             .accessibilityLabel("Open in its own window")
         }
@@ -323,7 +400,7 @@ private struct RecordingPage: View {
 
     private var trackButtons: some View {
         HStack(spacing: 8) {
-            Text("Tracks").font(.system(size: 11)).foregroundStyle(.secondary)
+            if !playback.available.isEmpty { Text("Tracks").font(.system(size: 11)).foregroundStyle(.secondary) }
             ForEach(playback.available, id: \.self) { track in
                 TrackChip(
                     title: Wording.trackName(track), on: playback.enabled.contains(track)
@@ -356,7 +433,8 @@ private struct RecordingPage: View {
     private var summaryCard: some View {
         let busy = controller.summarizing.contains(entry.directory)
         let provider = controller.activeSummaryProvider
-        let source = provider.map { "\(summary?.original.provider ?? $0.name) · from the transcript" }
+        let source = isShared ? summary.map { "\($0.original.provider) · from the transcript" }
+            : provider.map { "\(summary?.original.provider ?? $0.name) · from the transcript" }
         return VStack(alignment: .leading, spacing: 12) {
             /// The source line sits beside the title when there is room and under it when
             /// there is not. Squeezed beside it, both wrapped a few letters per line.
@@ -374,7 +452,7 @@ private struct RecordingPage: View {
                 }
             } else if let summary {
                 structured(summary.named)
-                if let stale = summary.staleNotice {
+                if !isShared, let stale = summary.staleNotice {
                     HStack(alignment: .firstTextBaseline) {
                         Notice(stale, level: .advisory)
                         Button("Refresh Summary") { controller.summarize(entry) }.disabled(busy || provider == nil)
@@ -422,10 +500,12 @@ private struct RecordingPage: View {
                 let text = summary?.markdown ?? legacySummary ?? ""
                 Button { copy(text) } label: { Image(systemName: "doc.on.doc") }
                     .help("Copy summary").accessibilityLabel("Copy summary")
-                providerMenu
-                Button { controller.summarize(entry) } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Regenerate summary").accessibilityLabel("Regenerate summary")
-                    .disabled(busy)
+                if !isShared {
+                    providerMenu
+                    Button { controller.summarize(entry) } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Regenerate summary").accessibilityLabel("Regenerate summary")
+                        .disabled(busy)
+                }
             }
         }
         .fixedSize()
@@ -466,6 +546,7 @@ private struct RecordingPage: View {
                                     .font(.system(size: 13))
                             }
                             .toggleStyle(.checkbox)
+                            .allowsHitTesting(!isShared)
                             if let at = action.at {
                                 Button(Wording.clock(at)) { playback.play(from: at) }
                                     .buttonStyle(.link).monospacedDigit()
@@ -491,7 +572,7 @@ private struct RecordingPage: View {
     }
 
     private func tick(_ index: Int, _ done: Bool) {
-        guard var original = summary?.original, let url = entry.summary, url.pathExtension == "json" else { return }
+        guard !isShared, var original = summary?.original, let url = entry.summary, url.pathExtension == "json" else { return }
         original.actions[index].done = done
         try? original.write(to: url)
         _ = try? TranscriptStore.render(in: entry.directory)
@@ -529,136 +610,6 @@ private struct RecordingPage: View {
 /// of the window's own — attached to the split view, not to the page — so its tabs and the
 /// button that closes it sit in its own section of the toolbar, over it, rather than in one
 /// strip with the page's actions.
-struct RecordingInspector: View {
-    @Bindable var controller: RecordingController
-    let entry: LibraryEntry
-    let recording: OpenRecording
-    @Binding var showsInspector: Bool
-    @State private var tab = Tab.transcript
-    enum Tab: String, CaseIterable { case transcript = "Transcript", tracks = "Tracks", files = "Files" }
-
-    private var playback: Playback { recording.playback }
-    private var transcript: Transcript? { recording.transcript }
-    private var lines: [Utterance] { recording.lines }
-
-    var body: some View {
-        ResizeViewport { content }
-            .inspectorColumnWidth(min: 300, ideal: 400, max: 600)
-            .onChange(of: recording.transcriptFilter) { _, filter in if filter != nil { tab = .transcript } }
-            /// Only while shown: a collapsed inspector still contributes its toolbar items,
-            /// which then crowded into the page's section with nothing under them.
-            .toolbar {
-                if showsInspector {
-                    if #available(macOS 26, *) {
-                        ToolbarSpacer(.flexible)
-                    }
-                    ToolbarItem {
-                        Picker("Inspector tab", selection: $tab) {
-                            ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    }
-                    if #available(macOS 26, *) {
-                        ToolbarSpacer(.flexible)
-                    }
-                    ToolbarItem { InspectorToggle(shown: $showsInspector) }
-                }
-            }
-    }
-
-    private var content: some View {
-        VStack(spacing: 0) {
-            if tab == .transcript, transcript != nil {
-                HStack {
-                    TranscriptFilter(lines: lines, meName: recording.voices?.meName,
-                                     filter: Binding(get: { recording.transcriptFilter }, set: { recording.transcriptFilter = $0 }))
-                    Spacer()
-                    TranscriptAction(controller: controller, entry: entry)
-                }
-                .padding(12)
-                Divider()
-            }
-            Group {
-                if tab == .transcript {
-                    transcriptLines
-                } else {
-                    ScrollView {
-                        Group {
-                            if tab == .tracks { tracks } else { files }
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var transcriptLines: some View {
-        if transcript != nil {
-            TranscriptList(lines: lines, meName: recording.voices?.meName, playback: playback, desk: recording.desk,
-                           filter: Binding(get: { recording.transcriptFilter }, set: { recording.transcriptFilter = $0 }))
-        } else {
-            TranscriptPlaceholder(controller: controller, entry: entry)
-        }
-    }
-
-    /// The three masters, each with what it is, how big, and a switch for hearing it. The
-    /// picture's master is `screen.mov` until a verified merge replaces it, then the merged file.
-    private var tracks: some View {
-        let plan = OutputPlan(directory: entry.directory)
-        let video = RecordingMedia.video(in: entry.directory, info: entry.info)
-        let rows: [(Playback.Track, URL)] = [
-            video.map { (.video, $0) }, (.callAudio, plan.systemAudio), (.microphone, plan.microphone),
-        ].compactMap { $0 }
-        return VStack(spacing: 0) {
-            ForEach(rows.filter { FileManager.default.fileExists(atPath: $0.1.path) }, id: \.1) { track, url in
-                HStack {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(Wording.trackName(track)).font(.system(size: 13))
-                        Text(url.lastPathComponent).font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(Wording.size(Wording.bytes(of: url))).font(.system(size: 11)).foregroundStyle(.secondary)
-                    Toggle("", isOn: Binding(
-                        get: { playback.enabled.contains(track) }, set: { playback.set(track, on: $0) }))
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                        .accessibilityLabel("Play \(Wording.trackName(track))")
-                    Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                        Image(systemName: "magnifyingglass")
-                    }
-                    .buttonStyle(.borderless).accessibilityLabel("Show \(url.lastPathComponent) in Finder")
-                }
-                .padding(.horizontal, 12).frame(minHeight: 40)
-                Divider()
-            }
-        }
-    }
-
-    private var files: some View {
-        let layout = RecordingLayout(directory: entry.directory)
-        let urls = RecordingLayout.Place.allCases.flatMap { layout.files(in: $0) }
-            .filter { !$0.lastPathComponent.hasPrefix(".") }
-        let prefix = layout.directory.path + "/"
-        func label(_ url: URL) -> String { url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : url.lastPathComponent }
-        return VStack(spacing: 0) {
-            RecordingLinkButton(entry: entry, publication: controller.team.publication(entry))
-            ForEach(urls.sorted { label($0) < label($1) }, id: \.self) { url in
-                Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                    HStack {
-                        Text(label(url)).font(.system(size: 13))
-                        Spacer()
-                        Text(Wording.size(Wording.bytes(of: url))).font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 12).frame(height: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(HoverRowStyle())
-            }
-        }
-    }
-
-}
-
 /// The picture, without the system's transport: the page draws its own.
 private struct VideoSurface: NSViewRepresentable {
     let player: AVPlayer
@@ -791,44 +742,6 @@ private struct PlayheadTime: View {
     }
 }
 
-/// Which lines the transcript shows: all of them, or one speaker's, with how many each has.
-/// The lines nobody claimed read as "Not sure who", as the People panel calls them.
-private struct TranscriptFilter: View {
-    let lines: [Utterance]
-    let meName: String?
-    @Binding var filter: Speaker?
-
-    var body: some View {
-        var counts: [Speaker: Int] = [:]
-        var order: [Speaker] = []
-        for line in lines {
-            if counts[line.speaker] == nil { order.append(line.speaker) }
-            counts[line.speaker, default: 0] += 1
-        }
-        let speakers = order.sorted { (counts[$0] ?? 0) > (counts[$1] ?? 0) }
-        return Menu {
-            Picker("Show", selection: $filter) {
-                Text("All Lines").tag(Speaker?.none)
-                Divider()
-                ForEach(speakers, id: \.self) { speaker in
-                    Text("\(name(speaker)) (\(counts[speaker] ?? 0))").tag(Speaker?.some(speaker))
-                }
-            }
-            .pickerStyle(.inline).labelsHidden()
-        } label: {
-            Label(filter.map(name) ?? "All Lines",
-                  systemImage: filter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-        }
-        .menuStyle(.borderlessButton).fixedSize()
-        .help("Show only one person's lines")
-        .accessibilityLabel("Show lines from")
-    }
-
-    private func name(_ speaker: Speaker) -> String {
-        speaker == .others ? "Not sure who" : Wording.label(speaker, me: meName)
-    }
-}
-
 private struct TrackChip: View {
     let title: String
     let on: Bool
@@ -855,26 +768,6 @@ private struct OutlineButtonStyle: ButtonStyle {
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)))
             .opacity(configuration.isPressed ? 0.75 : 1)
-    }
-}
-
-/// Highlights under the pointer, as a menu row does.
-private struct HoverRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Row(configuration: configuration)
-    }
-
-    private struct Row: View {
-        let configuration: ButtonStyle.Configuration
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .background(
-                    hovering || configuration.isPressed ? Color.primary.opacity(0.07) : .clear,
-                    in: RoundedRectangle(cornerRadius: 8))
-                .onHover { hovering = $0 }
-        }
     }
 }
 

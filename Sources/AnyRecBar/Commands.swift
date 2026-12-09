@@ -48,6 +48,14 @@ struct AnyRecCommands: Commands {
 
         CommandGroup(after: .newItem) {
             Divider()
+            Button("Import Audio or Video…") { controller.importMediaPanel() }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!controller.canImportMedia)
+            Divider()
+            Button("Rename…") {
+                if let entry = controller.selectedEntry { controller.requestRename(entry) }
+            }
+            .disabled(controller.selectedEntry.map { !controller.canRename($0) } ?? true)
             Button("Show in Finder") { controller.selectedEntry.map(controller.reveal) }
                 .keyboardShortcut("r", modifiers: [.command, .option])
             Button("Share Files…") { controller.selectedEntry.map(controller.share) }

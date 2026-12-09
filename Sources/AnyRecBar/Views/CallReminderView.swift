@@ -2,7 +2,7 @@ import SwiftUI
 
 struct CallReminderView: View {
     /// Wide enough for the question and both buttons beside it.
-    static let size = CGSize(width: 470, height: 54)
+    static let size = CGSize(width: 500, height: 54)
 
     let appName: String
     /// True records the window's picture too; false is Audio Only.
@@ -19,10 +19,10 @@ struct CallReminderView: View {
             Text("Record \(appName) call?").font(.callout.weight(.medium))
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Button(Wording.bannerRecord(video: false)) { record(false) }
+            Button(Wording.recordingMode(video: false)) { record(false) }
                 .buttonStyle(.bordered)
                 .help("Record the call's sound, names and mute, without the picture")
-            Button(Wording.bannerRecord(video: true)) { record(true) }
+            Button(Wording.recordingMode(video: true)) { record(true) }
                 .buttonStyle(.borderedProminent).tint(.teal)
             Button(action: dismiss) { Image(systemName: "xmark") }
                 .buttonStyle(.plain).foregroundStyle(.secondary)

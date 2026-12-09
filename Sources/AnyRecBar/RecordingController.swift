@@ -150,6 +150,9 @@ final class RecordingController {
     var summaryProvider = Preferences.summaryProvider {
         didSet { Preferences.summaryProvider = summaryProvider }
     }
+    var transcriptOutputLanguage = Preferences.transcriptOutputLanguage {
+        didSet { Preferences.transcriptOutputLanguage = transcriptOutputLanguage }
+    }
     var summaryLanguage = Preferences.summaryLanguage {
         didSet { Preferences.summaryLanguage = summaryLanguage }
     }
@@ -213,7 +216,13 @@ final class RecordingController {
 
     var isSettingUp: Bool { setupTarget != nil }
     var acceptsProcessing: Bool { !quitting }
+    var mediaImportTask: Task<Void, Never>?
+    var mediaImportProgress: String?
+    var mediaImportError: String?
+    var importedSelection: URL?
+    private(set) var isChangingRecordingsFolder = false
     var transcriptRequest: LibraryEntry?
+    var renameRequest: LibraryEntry?
     /// Set by Recording › Show Speakers: the open recording's page scrolls its Speakers
     /// panel into view and clears it.
     var speakersRequest: URL?
@@ -360,7 +369,7 @@ final class RecordingController {
     /// The title of the recording a voiceprint was named in, when it is still in the library.
     func recordingTitle(folder: String?) -> String? {
         guard let folder else { return nil }
-        return library.first { $0.directory.lastPathComponent == folder || $0.recordingID == folder }?.info?.title
+        return library.first { $0.directory.lastPathComponent == folder || $0.recordingID == folder }?.displayTitle
     }
 
     /// What each summary provider can do on this machine. Finding one is a search of
@@ -467,10 +476,13 @@ final class RecordingController {
     /// the recordings there. Refused, with the reason in `storageNotice`, while anything is
     /// recording or being processed, or when the folder cannot be used.
     func changeRecordingsFolder(to folder: URL) async {
-        guard phase == .idle, session == nil, working.isEmpty else {
-            storageNotice = "Finish the current recording and its processing before moving recordings."
+        guard phase == .idle, session == nil, working.isEmpty,
+              mediaImportTask == nil, !isChangingRecordingsFolder else {
+            storageNotice = "Wait for recording, import, and processing to finish before moving recordings."
             return
         }
+        isChangingRecordingsFolder = true
+        defer { isChangingRecordingsFolder = false }
         let old = recordingsFolder
         do { try RecordingMigration.validateMove(from: old, to: folder) } catch {
             storageNotice = error.localizedDescription
@@ -493,29 +505,40 @@ final class RecordingController {
     /// To the Trash rather than deleted, so Finder's Put Back is the undo.
     func trash(_ entry: LibraryEntry) {
         guard !working.contains(entry.directory) else { return }
-        if team.publication(entry) != nil {
+        let copies = team.copies(entry)
+        if !copies.isEmpty {
             let alert = NSAlert()
-            alert.messageText = "Remove the shared meeting and move your original to Trash?"
-            alert.informativeText = "Linked entries will disappear. Independent copies will stay."
+            alert.messageText = "Move “\(Wording.title(of: entry))” to the Trash?"
+            alert.informativeText = Wording.trashSynced(places: copies.map { Wording.syncFolder($0.folder) },
+                                                        inLocation: copies.contains { $0.folder == team.location })
             alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Remove and Move to Trash")
-            if alert.runModal() == .alertSecondButtonReturn {
+            alert.addButton(withTitle: "Keep Shared Copies")
+            alert.addButton(withTitle: "Remove Shared Copies")
+            switch alert.runModal() {
+            case .alertSecondButtonReturn:
+                /// The original goes first: if it cannot, everything stays as it was.
+                if trashLocal(entry) { team.forget(entry) }
+            case .alertThirdButtonReturn:
                 team.remove(entry) { self.trashLocal(entry) }
+            default: break
             }
             return
         }
         trashLocal(entry)
     }
 
-    private func trashLocal(_ entry: LibraryEntry) {
+    @discardableResult
+    private func trashLocal(_ entry: LibraryEntry) -> Bool {
         compressor.stop(entry.directory)
+        defer { Task { await reloadLibrary() } }
         do {
             try FileManager.default.trashItem(at: entry.directory, resultingItemURL: nil)
             if selection == entry.directory { selection = nil }
+            return true
         } catch {
             failure = "It could not be moved to the Trash: \(error.localizedDescription)"
+            return false
         }
-        Task { await reloadLibrary() }
     }
 
     /// Set to a recording's folder to have its page's Share button open the share menu:
@@ -928,7 +951,7 @@ final class RecordingController {
         phase = .finished
         processing.enqueue(RecordingJobs.Request(
             capture: recording.capture, merge: configuration.mux, engine: configuration.transcribe, options: transcriptionOptions,
-            summary: summaryRequest))
+            summary: summaryRequest, translation: translationRequest))
     }
 
     /// Back to the setup panel, keeping the settings that produced the last recording.
@@ -949,8 +972,11 @@ final class RecordingController {
         /// launch picks it up again.
         compressor.stop()
         if quitting { return .terminateLater }
-        guard isRecording || phase == .starting || !working.isEmpty else { return .terminateNow }
+        guard isRecording || phase == .starting || !working.isEmpty || mediaImportTask != nil else {
+            return .terminateNow
+        }
         quitting = true
+        mediaImportTask?.cancel()
         Task {
             /// Quitting while the stream is still coming up would reply before there
             /// is anything to stop, and the recording would start into a dying app.
@@ -958,6 +984,7 @@ final class RecordingController {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             await stop()
+            await mediaImportTask?.value
             await processing.waitUntilIdle()
             for task in summaryTasks.values { await task.value }
             sender.reply(toApplicationShouldTerminate: true)

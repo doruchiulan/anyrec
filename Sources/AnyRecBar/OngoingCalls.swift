@@ -1,8 +1,7 @@
 import AnyRecKit
 import Foundation
 
-/// A call window ready to record, listed at the top of the menu bar panel so pressing
-/// Record skips macOS's picker.
+/// An ongoing call can start recording without the window picker.
 struct OngoingCall: Identifiable, Equatable {
     let app: CallApp
     let choice: CaptureChoice
@@ -16,7 +15,7 @@ struct OngoingCall: Identifiable, Equatable {
 /// the mute control, found through accessibility and matched to ScreenCaptureKit's window
 /// the way the banner matches it, focused or not. Other call apps have no control anyrec
 /// can read, so their windows are listed only when there are few enough to tell apart.
-/// Anything else is left to Other Window….
+/// Other calls require the window picker.
 actor OngoingCallFinder {
     static let limit = 3
 

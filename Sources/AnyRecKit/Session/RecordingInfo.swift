@@ -6,6 +6,12 @@ import Foundation
 public struct RecordingInfo: Sendable, Equatable, Codable {
     public static let fileName = "recording.json"
 
+    public struct ImportedMedia: Sendable, Equatable, Codable {
+        public let hasAudio: Bool
+
+        public init(hasAudio: Bool) { self.hasAudio = hasAudio }
+    }
+
     public let title: String
     /// Nil for a display, which belongs to no app.
     public let bundleID: String?
@@ -35,11 +41,12 @@ public struct RecordingInfo: Sendable, Equatable, Codable {
     /// When capture began. The folder's name carries only the minute; this is what every
     /// reader dates a recording by (older files fall back to the folder's name).
     public var startedAt: Date?
+    public let imported: ImportedMedia?
 
     public init(
         title: String, bundleID: String?, width: Int, height: Int, fps: Int, audioOnly: Bool = false,
         mergedFile: String? = nil, timing: CaptureTiming? = nil, compressed: Bool = false,
-        id: String? = nil, startedAt: Date? = nil
+        id: String? = nil, startedAt: Date? = nil, imported: ImportedMedia? = nil
     ) {
         self.title = title
         self.bundleID = bundleID
@@ -52,10 +59,11 @@ public struct RecordingInfo: Sendable, Equatable, Codable {
         self.compressed = compressed
         self.id = id
         self.startedAt = startedAt
+        self.imported = imported
     }
 
     private enum CodingKeys: String, CodingKey {
-        case title, bundleID, width, height, fps, audioOnly, mergedFile, timing, compressed, id, startedAt
+        case title, bundleID, width, height, fps, audioOnly, mergedFile, timing, compressed, id, startedAt, imported
     }
 
     private static func stamp() -> ISO8601DateFormatter {
@@ -77,6 +85,7 @@ public struct RecordingInfo: Sendable, Equatable, Codable {
         try container.encode(compressed, forKey: .compressed)
         try container.encodeIfPresent(id, forKey: .id)
         try container.encodeIfPresent(startedAt.map { Self.stamp().string(from: $0) }, forKey: .startedAt)
+        try container.encodeIfPresent(imported, forKey: .imported)
     }
 
     public init(from decoder: Decoder) throws {
@@ -95,6 +104,7 @@ public struct RecordingInfo: Sendable, Equatable, Codable {
         id = try? container.decodeIfPresent(String.self, forKey: .id)
         startedAt = (try? container.decodeIfPresent(String.self, forKey: .startedAt))
             .flatMap { $0 }.flatMap { Self.stamp().date(from: $0) }
+        imported = try container.decodeIfPresent(ImportedMedia.self, forKey: .imported)
     }
 
     /// The registry's name for the app, else nil: a bundle id is not something to show.

@@ -69,8 +69,11 @@ struct TranscriptGeneration: View {
         let engines = controller.transcriptionEngines(using: mode)
         guard !engines.isEmpty else { return "Enable an available engine in Settings › Transcription." }
         let summary = controller.summarizes ? controller.activeSummaryProvider : nil
+        let translation = controller.translationRequest.map {
+            "Text goes to \($0.provider.company) for translation into \($0.language)."
+        }
         return [mode.description(engines: engines, options: controller.transcriptionOptions),
-                TranscriptionMode.textProcessing(options: controller.transcriptionOptions, summary: summary)]
+                TranscriptionMode.textProcessing(options: controller.transcriptionOptions, summary: summary), translation ?? ""]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

@@ -116,8 +116,8 @@ echo (headphones) there is nothing to measure from, so nothing is moved.
 `screen.mov`, while it exists, deliberately carries no audio track. On its own it
 plays silent — that is the design, not a fault.
 
-The picture is optional. An audio-only recording (`--no-video`, or Record Audio
-Only in the app) still asks you to pick the call's window, because the window is
+The picture is optional. An audio-only recording (`--no-video`, or **Audio Only**
+in the app) still asks you to pick the call's window, because the window is
 where the call's sound, its title, the names of who is speaking and its mute
 button come from — but no `screen.mov` is written. Everything else is the same:
 both audio tracks, the merged file (here an `.m4a` of the mixed audio alone), the transcript,
@@ -160,13 +160,12 @@ open /Applications/AnyRec.app
 
 It is a regular Mac app — a Dock icon and a library window of every recording — with
 a small helper in the menu bar for starting one from anywhere. The helper shows
-Record Window, Record Audio Only and recent recordings; microphone, transcription
-and stop-time preferences live in Settings. Both open macOS's own picker: point at
-the window or display you want and recording starts on selection. Record Audio
-Only keeps the sound, the window's title, the call's names and its mute, and no
-picture. File › New Audio-Only Recording (⌥⌘N) and the Dock menu offer it too. The meters and the elapsed time take the
-panel's place while it runs, and the time also shows beside the menu bar icon, so
-a recording is visible with the panel shut.
+**Audio & Video**, **Audio Only** and recent recordings. Microphone, transcription
+and stop-time preferences live in Settings. Either recording button opens the
+macOS picker. Choose a window or display to start recording. **Audio Only** keeps
+the sound, window title, participant names and mute information. You can also use
+**File › New Recording (Audio Only)** (⌥⌘N) or the Dock menu. While recording, the
+panel shows the meters and elapsed time. The timer also appears in the menu bar.
 
 Closing the recorded window automatically stops and saves the recording. Switching
 apps, minimizing the window, muting or silence do not trigger this. If a call ends
@@ -177,10 +176,17 @@ the background, so another recording can start immediately. Each recording shows
 its progress in the library and its detail page; In Progress lists pending work.
 Local processing runs one recording at a time. Quitting waits for pending work.
 
-The reminder above a detected Slack or Teams call has Record and Audio Only buttons
-that start that window directly; the notification shown for other call apps has
-Record and Record Audio Only, which open the window picker. Record Window in the
-menu bar still opens the window picker.
+Choose **File › Import Audio or Video…** (⇧⌘I) to bring files into the library.
+AnyRec keeps the originals in place and stores playable M4A or MP4 copies. It
+starts a transcript automatically for each file that has audio, using your
+transcription settings.
+
+To change a library title, select a recording and choose **File › Rename…**, or
+right-click its row and choose **Rename…**.
+
+Choose **Audio & Video** or **Audio Only** in the reminder above a Slack or Teams
+call to start recording that window. Both choices open the window picker when
+offered in a macOS notification.
 
 Settings › General › Record Slack and Teams calls automatically (off by default)
 skips the reminder: when a Slack or Teams call starts and its call window is found,
