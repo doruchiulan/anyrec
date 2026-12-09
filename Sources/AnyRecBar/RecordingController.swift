@@ -494,6 +494,7 @@ final class RecordingController {
             return moved
         }.value
         await team.relocate(report.moved)
+        Preferences.noteFormerRecordingsFolder(old.path)
         configuration.outputRoot = folder.path
         storageNotice = report.failures.isEmpty
             ? "Moved \(Wording.count(report.moved.count)) to \(folder.path)."
