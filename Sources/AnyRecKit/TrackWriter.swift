@@ -65,6 +65,8 @@ final class TrackWriter {
     private var sessionStarted = false
     /// Where the last buffer written ends, on its own clock.
     private var end: CMTime?
+    /// The last buffer was refused, so its time is still to be written as silence.
+    private var owesTime = false
     private(set) var samplesWritten = 0
     private(set) var samplesDropped = 0
     private(set) var gaps: [Gap] = []
@@ -170,9 +172,13 @@ final class TrackWriter {
             writer.startSession(atSourceTime: sessionStart)
             sessionStarted = true
         }
-        guard isAudio else { return write(buffer) }
+        guard isAudio else {
+            write(buffer)
+            return
+        }
         guard let sample = conformed(buffer) else {
             samplesDropped += 1
+            owesTime = true
             return
         }
         let start = CMSampleBufferGetPresentationTimeStamp(sample)
@@ -182,22 +188,22 @@ final class TrackWriter {
             /// before the last one's end. Written, they would push the track late.
             guard CMTimeCompare(start + length, end) > 0 else { return }
             let gap = (start - end).seconds
-            if gap > Self.gapTolerance { fill(from: end, seconds: gap, sessionStart: sessionStart) }
+            if gap > Self.gapTolerance || (owesTime && gap > 0) {
+                fill(from: end, seconds: gap, sessionStart: sessionStart)
+            }
         }
-        write(sample)
-        if start.isNumeric { end = start + length }
+        owesTime = !write(sample)
+        if !owesTime, start.isNumeric { end = start + length }
     }
 
-    private func write(_ buffer: CMSampleBuffer) {
-        guard writer.status == .writing, input.isReadyForMoreMediaData else {
+    @discardableResult
+    private func write(_ buffer: CMSampleBuffer) -> Bool {
+        guard writer.status == .writing, input.isReadyForMoreMediaData, input.append(buffer) else {
             samplesDropped += 1
-            return
+            return false
         }
-        if input.append(buffer) {
-            samplesWritten += 1
-        } else {
-            samplesDropped += 1
-        }
+        samplesWritten += 1
+        return true
     }
 
     /// The buffer in this track's format: the first buffer's, or the hint's.
