@@ -37,6 +37,22 @@ extension RecordingController {
         return SummaryRequest(provider: provider, language: summaryLanguage)
     }
 
+    var translationProvider: SummaryProvider? { summaryProvider ?? activeSummaryProvider }
+
+    var translationRequest: TranscriptTranslation.Request? {
+        guard let language = transcriptOutputLanguage, let provider = translationProvider else { return nil }
+        return .init(language: language, provider: provider)
+    }
+
+    func canTranslate(_ entry: LibraryEntry) -> Bool {
+        acceptsProcessing && entry.shared == nil && entry.transcript != nil && !working.contains(entry.directory)
+    }
+
+    func translate(_ entry: LibraryEntry, request: TranscriptTranslation.Request) {
+        guard canTranslate(entry), request.provider == translationProvider else { return }
+        processing.enqueue(.init(translating: entry.directory, request: request))
+    }
+
     func enableEngine(_ engine: TranscriptionEngine, enabled: Bool) {
         if enabled { transcriptionOptions.enabledEngines.insert(engine) }
         else { transcriptionOptions.enabledEngines.remove(engine) }
@@ -52,6 +68,6 @@ extension RecordingController {
         guard canTranscribe(entry), !transcriptionEngines(using: mode).isEmpty else { return }
         processing.enqueue(RecordingJobs.Request(
             transcribing: entry.directory, engine: mode.preferredEngine,
-            options: mode.options(from: transcriptionOptions), summary: summaryRequest))
+            options: mode.options(from: transcriptionOptions), summary: summaryRequest, translation: translationRequest))
     }
 }

@@ -4,9 +4,9 @@ import Foundation
 public enum TranscriptionService {
     public struct Track: Sendable {
         public let url: URL
-        public let speaker: Speaker
+        public let speaker: Speaker?
 
-        public init(url: URL, speaker: Speaker) {
+        public init(url: URL, speaker: Speaker?) {
             self.url = url
             self.speaker = speaker
         }
@@ -46,7 +46,7 @@ public enum TranscriptionService {
         let regions: [Range<TimeInterval>]
         let microphone: AudioEnvelope?
         let systemAudio: AudioEnvelope?
-        /// Set only when there is a single track, where who spoke is not in question.
+        /// A mixed import has one file but no preset speaker.
         let only: Speaker?
         /// How the tracks went into the mix. Nil when there was no mix.
         let mix: MixPlan?
@@ -57,10 +57,17 @@ public enum TranscriptionService {
     /// Audio tracks of a recording, microphone first. Empty files are skipped —
     /// a track that was switched off still leaves a zero-length placeholder.
     public static func tracks(in plan: OutputPlan) -> [Track] {
+        /// A copy of someone else's recording keeps their microphone to listen to, but
+        /// transcribed here it would come back as this Mac's owner.
+        guard !SharedCopy.exists(in: plan.directory) else { return [] }
         let separate = [Track(url: plan.microphone, speaker: .me), Track(url: plan.systemAudio, speaker: .others)]
             .filter { hasAudio($0.url) }
         if !separate.isEmpty { return separate }
-        guard let merged = RecordingMedia.merged(in: plan.directory) else { return [] }
+        let info = RecordingInfo.read(plan.directory)
+        guard info?.imported?.hasAudio != false, let merged = RecordingMedia.merged(in: plan.directory, info: info) else {
+            return []
+        }
+        if info?.imported?.hasAudio == true { return [Track(url: merged, speaker: nil)] }
         return hasAudio(merged) ? [Track(url: merged, speaker: .others)] : []
     }
 
@@ -127,8 +134,9 @@ public enum TranscriptionService {
                 using: ffmpeg)
         else {
             let single = job.tracks[0]
+            let audio = try singleAudio(single.url, in: scratch, using: ffmpeg)
             return Source(
-                url: single.url, regions: AudioEnvelope.of(single.url, using: ffmpeg).map(SpeechRegions.detect) ?? [],
+                url: audio, regions: AudioEnvelope.of(audio, using: ffmpeg).map(SpeechRegions.detect) ?? [],
                 microphone: nil, systemAudio: nil, only: single.speaker, mix: nil
             )
         }
@@ -152,6 +160,18 @@ public enum TranscriptionService {
             url: mix.url, regions: regions, microphone: mic, systemAudio: system,
             only: nil, mix: mix.plan, cache: cacheDirectory(for: job)
         )
+    }
+
+    private static func singleAudio(_ url: URL, in scratch: URL, using ffmpeg: String) throws -> URL {
+        guard url.pathExtension.lowercased() == "mp4" else { return url }
+        let output = scratch.appendingPathComponent(AudioMix.name)
+        // Keep any delay before the first audio sample so transcript timestamps match playback.
+        let result = try Shell.run(ffmpeg, [
+            "-nostdin", "-v", "error", "-i", url.path, "-map", "0:a:0",
+            "-af", "aresample=async=1:first_pts=0", "-ar", "\(AudioMix.sampleRate)", "-ac", "1", output.path,
+        ])
+        guard result.succeeded else { throw TranscriptionError.engineFailed(engine: "ffmpeg", log: result.combined) }
+        return output
     }
 
     /// Where a recording's derived analysis is kept: its own folder, when the tracks are

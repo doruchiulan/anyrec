@@ -40,6 +40,7 @@ enum Preferences {
         static let summarize = "summarizeAfterTranscribing"
         static let summaryProvider = "summaryProvider"
         static let summaryLanguage = "summaryLanguage"
+        static let transcriptOutputLanguage = "transcriptOutputLanguage"
         static let recordingsFolder = "recordingsFolder"
     }
 
@@ -119,6 +120,16 @@ enum Preferences {
     static var summaryLanguage: String? {
         get { defaults.string(forKey: Key.summaryLanguage) }
         set { defaults.set(newValue, forKey: Key.summaryLanguage) }
+    }
+
+    static var transcriptOutputLanguage: String? {
+        get { defaults.string(forKey: Key.transcriptOutputLanguage) }
+        set { defaults.set(newValue, forKey: Key.transcriptOutputLanguage) }
+    }
+
+    /// The recordings folder somebody chose, if not the default. Read by `AnyRec mcp`.
+    static var recordingsFolder: String? {
+        defaults.string(forKey: Key.recordingsFolder).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// "Off" has to survive a relaunch as surely as a choice does, so the transcript

@@ -70,11 +70,11 @@ Isolated executable SHA-256:
 
 ## Website demo scenes
 
-The demo is built from AnyRec 0.11.1 source with the website demo flag. It uses the shipping reminder, recording controls, level bars, transcript rows, speaker picker and reassignment logic. The call backdrop and participant initials are fictional. The timer measures time in the demo and a fixture supplies the two meter levels.
+The original captures use the website demo built from AnyRec 0.11.1 source. It uses the shipping reminder, recording controls, level bars, transcript rows, speaker picker and reassignment logic. The call backdrop and participant initials are fictional. The timer measures time in the demo and a fixture supplies the two meter levels.
 
 | Asset | Source |
 | --- | --- |
-| `assets/banner.png` | 1080 × 540. ScreenCaptureKit captured the native floating reminder and the separate staged call window together on a neutral background. |
+| `assets/banner.png` | 1080 × 540. Recaptured on 2026-12-03 with ScreenCaptureKit from the demo with a staged call and the updated native reminder. |
 | `assets/recording.png` | 800 × 414. One ScreenCaptureKit frame includes the macOS menu bar and the shared borderless recording panel. Solid capture backgrounds keep the desktop and other apps out of the shot. |
 | `assets/speaker-correction.webm` | A 9.5-second silent screen recording restricted to the demo app and its popover. It shows a synthesized clip playing and a user assigning its line to Robin Vale. The edit was read back from the transcript UI. |
 

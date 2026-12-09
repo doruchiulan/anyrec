@@ -79,13 +79,18 @@ jobs:
           ANYREC_SIGN_IDENTITY: ${{ vars.ANYREC_SIGN_IDENTITY }}
         run: bash scripts/release.sh "${RELEASE_TAG#v}"
 
-      - name: Verify packaged downloads
-        run: bash scripts/verify-release.sh "${RELEASE_TAG#v}"
-
       - name: Sign the update feed
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: bash scripts/appcast.sh "${RELEASE_TAG#v}"
+
+      - name: Verify packaged downloads
+        env:
+          ANYREC_SCAN_RELEASE_SECRETS: '1'
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install gitleaks
+          bash scripts/verify-release.sh "${RELEASE_TAG#v}"
 
       - name: Retain release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

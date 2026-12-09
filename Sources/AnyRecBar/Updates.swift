@@ -22,6 +22,8 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
     /// Mirrors Sparkle's own setting, so the switch in Settings redraws.
     private(set) var checksAutomatically = false
     @ObservationIgnored private var pendingRelaunch: (() -> Void)?
+    @ObservationIgnored private var userApprovedInstall = false
+    @ObservationIgnored private var installStatus: UpdateStatusWindow?
 
     init(recording: RecordingController) {
         self.recording = recording
@@ -36,6 +38,10 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
     var isAvailable: Bool { updater != nil }
 
     func checkForUpdates() {
+        if let installStatus {
+            installStatus.showWindow(nil)
+            return
+        }
         available = nil
         updater?.checkForUpdates(nil)
     }
@@ -51,28 +57,45 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
             || !recording.working.isEmpty
     }
 
-    // MARK: Never during a call
+    nonisolated func updater(
+        _ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
+        forUpdate item: SUAppcastItem, state: SPUUserUpdateState
+    ) {
+        MainActor.assumeIsolated { userApprovedInstall = choice == .install }
+    }
 
     nonisolated func updater(
         _ updater: SPUUpdater, shouldPostponeRelaunchForUpdate item: SUAppcastItem,
         untilInvokingBlock installHandler: @escaping () -> Void
     ) -> Bool {
         MainActor.assumeIsolated {
-            guard busy else { return false }
-            pendingRelaunch = installHandler
-            relaunchWhenIdle()
-            return true
+            postponeRelaunch(using: userApprovedInstall ? self.updater?.userDriver : nil, installHandler: installHandler)
         }
     }
 
-    /// Re-armed after each change until nothing is being recorded or saved, then the
-    /// update Sparkle was told to wait with is let through.
+    func postponeRelaunch(using userDriver: SPUStandardUserDriver?, installHandler: @escaping () -> Void) -> Bool {
+        guard busy else { return false }
+        pendingRelaunch = installHandler
+        if let userDriver {
+            let status = UpdateStatusWindow()
+            installStatus = status
+            status.showWindow(nil)
+            userDriver.showInstallingUpdate(withApplicationTerminated: false) { [weak status] in
+                status?.showWindow(nil)
+            }
+        }
+        relaunchWhenIdle()
+        return true
+    }
+
     private func relaunchWhenIdle() {
+        guard let relaunch = pendingRelaunch else { return }
         let idle = withObservationTracking { !busy } onChange: { [weak self] in
             Task { @MainActor in self?.relaunchWhenIdle() }
         }
-        guard idle, let relaunch = pendingRelaunch else { return }
+        guard idle else { return }
         pendingRelaunch = nil
+        installStatus?.showInstalling()
         relaunch()
     }
 
@@ -98,6 +121,12 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
     }
 
     nonisolated func standardUserDriverWillFinishUpdateSession() {
-        MainActor.assumeIsolated { available = nil }
+        MainActor.assumeIsolated {
+            pendingRelaunch = nil
+            userApprovedInstall = false
+            installStatus?.close()
+            installStatus = nil
+            available = nil
+        }
     }
 }

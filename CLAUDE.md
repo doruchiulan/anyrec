@@ -573,6 +573,8 @@ Invariants worth preserving:
   (closing the panel), through the `openWindow` the menu bar's commands leave on
   `RecordingController` (`openLibrary`) — commands are built at launch, the window's
   views are not.
+- The recording page and the inspector show no scroll bars (`.scrollIndicators(.never)`,
+  which also overrides the system's "always show"); the list keeps its own.
 - The recording page does not use `ViewThatFits`. It built both alternatives in the
   window's minimum-size pass on every frame of a resize (about 15% of main-thread time,
   found by sampling); `WrappingRow` and `HeaderRow` in `RecordingDetail.swift` decide one
@@ -593,12 +595,16 @@ Invariants worth preserving:
   assigned when what is on disk changed.
 - The library's list is laid out the way Notes lays out its own: large bold headings
   for Today, Yesterday, Previous 7 Days, Previous 30 Days, then months, then years;
-  rows of a bold title, the time or date beside a line of what was said (the summary's
-  first sentence, else the transcript's first words), and the app and length where Notes
-  puts the folder; a status badge in the leading margin and a still on the right, with a
-  cloud badge on the still's corner when the synced copy is uploaded
-  (`RecordingCloud.isAvailable`, checked off the main thread every 30 s per visible row). Its task hangs off a zero-size view that is always
-  there: on an empty `Group` SwiftUI never ran it, and no row ever showed the cloud.
+  rows of a bold title, the date and time it started (with the progress message while it
+  is worked on), and whose it is ("You" for the owner's own), the app and the length where
+  Notes puts the folder (`Wording.rowSource`); who still needs naming is the Unnamed Voices
+  filter's business, not the row's (a badge for it read as nothing); in the leading margin the
+  sidebar's mark for Mine or Shared with You, an hourglass while it is worked on; and a
+  still on the right, with a cloud mark on the still's corner (`TeamLibrary.mark`).
+  The sidebar's Library is All Recordings, Mine and Shared with You, three filters over one
+  list: colleagues' meetings from the sync location are rows among the owner's own in All,
+  by date, saying who shared them, and alone in Shared with You, which has nothing to set
+  up. Speakers keeps People and Unnamed Voices.
 - A recording's waveform is decoded once and kept as `Cache/waveform.json`;
   its list thumbnail likewise as `Cache/thumbnail.jpg`.
   Decoding is the cost — about 4 s of CPU for a 100-minute call, however the samples are
@@ -669,7 +675,14 @@ Invariants worth preserving:
   on that path. Claude Code's `~/.claude.json` is never written directly: running
   sessions rewrite it constantly, so changes go through `claude mcp`. The other files
   are edited in place, with only the `anyrec` entry changed, and a file that cannot be
-  read is never written. A translocated app (run from Downloads) cannot connect: the
+  read is never written. The app connects clients to `AnyRec mcp` with no folder: the binary
+  serves the library Settings keeps (`Preferences.recordingsFolder`), and a `--recordings`
+  folder that is gone falls back to it (`MCPTools.root`). Entries used to name the folder,
+  and after the recordings moved off the Desktop every client got "Connection closed"; an
+  older entry of the same binary that still serves the library reads as connected
+  (`MCPLaunch.serves(like:library:exists:)`). The server ignores SIGPIPE and writes standard
+  error with the throwing `write(contentsOf:)`: `FileHandle.write(_:)` raises an Objective-C
+  exception on a closed descriptor, which aborted the process (ten crash reports from 0.11.2). A translocated app (run from Downloads) cannot connect: the
   path it would hand out is temporary. Claude Desktop and ChatGPT read MCP servers only
   at launch, so a connected app started before its settings changed offers Restart.
   The server reads stdio through `TolerantTransport`, which empties `initialize`'s
@@ -752,23 +765,41 @@ Invariants worth preserving:
   encodes what it has queued first (14 s on a 720p test). Quit and updates stop it, never
   wait for it; leftovers are deleted before the next try. `anyrec compress` runs it on one
   recording.
-- A recording has one cloud copy, and it is the synced one. The original stays in the
+- A recording's cloud copies are the synced ones. The original stays in the
   library on the owner's Mac and is what the app works from; `MeetingSync` publishes it
-  one-way into a team folder (never reading anything back into it), and Share Files… only
+  one-way into a team folder (never reading anything back into it), the sync location's
+  and any other folder it was also synced to, one copy each with its own id
+  (`MeetingSyncState.publications`, a list per recording, the location's first; state files
+  from before held one, which becomes the first; the recording's `sync-id` lists every
+  copy's id, one a line). Each copy is made, checked and put back on its own, and one that
+  fails does not hold up the others. Share Files… only
   hands files to the system share sheet — the "Save to OneDrive/iCloud" export is gone, and
   old export folders are never deleted. The cloud badge (list and header) means exactly
-  "the synced copy is uploaded" (`RecordingCloud.isAvailable`); a saved Slack link or an old
+  "the synced copies are uploaded" (`CloudMark.uploaded`, from `TeamLibrary.marks`, with marks of
+  their own for going up, failed, and someone else's not here yet); a saved Slack link or an old
   export no longer shows one. The sync button's icon is the state, filled and tinted once synced
   so it cannot be read as the action: `checkmark.icloud.fill` in the accent colour synced and
   uploaded, `arrow.clockwise.icloud.fill` uploading, orange `exclamationmark.icloud.fill` needs
   attention, the plain outline `icloud.and.arrow.up` not synced (the outline of the
   checkmark read as the same icon as the arrow). Folders are named with the cloud that keeps them
   (`CloudFolder.provider(of:)`: iCloud Drive, OneDrive with its account, Google Drive,
-  Dropbox, Box, else "on this Mac"), as "AnyRec (iCloud Drive)". The default sync folder is
-  `MeetingSyncState.lastFolder`, set by every sync and move and shown and changed in
-  Settings › Recording › Sharing (`MeetingSync.setDefaultFolder`). The sync menu says where things stand first ("Synced to …"
-  with up to date / uploading / restored / needs attention, or "Not synced"), then Show in
-  Finder, Move to… and Stop Syncing…. The shared copy is protected: the team folder should be
+  Dropbox, Box, else "on this Mac"), as "AnyRec (iCloud Drive)". There is one sync location
+  (`MeetingSyncState.location`): where "Sync to …" sends a recording and the one folder
+  colleagues' meetings are read from. It is chosen by the Sync button's Choose Sync
+  Location… (the first sync while there is none; a later "Sync to Another Location…" adds a
+  copy elsewhere and leaves it), and shown, changed and disconnected in
+  Settings › Recording › Sharing (`setLocation`, `disconnect`). Disconnecting clears it, so
+  nothing offers it any more; recordings synced there stay synced. Older state files kept a
+  default folder (`lastFolder`) and a separate list of connected team folders; the first
+  stands in, else the first connected folder. The sync menu says where things stand first ("Synced to …"
+  with up to date / uploading / restored / needs attention, "Synced to 2 places" with a
+  submenu per place, or "Not synced"), then per copy Show in Finder and Stop Syncing (Here)…,
+  which removes that copy alone; then Sync to the location if it has no copy there, and Sync
+  to Another Location…. There is no Move to…: a move left in an older state file is finished
+  (`previousFolder`). Deleting a synced recording asks: Remove Shared Copies (every copy
+  withdrawn, then the original trashed) or Keep Shared Copies (the original trashed first,
+  then `MeetingSync.forget` lets go of the copies untouched: nobody updates or restores them
+  any more, and the one in the sync location is listed under Shared with You like anyone's). Each shared copy is protected: the team folder should be
   shared view-only (the folder picker says so), and each publication keeps a fingerprint of
   what AnyRec wrote (`MeetingPublication.fingerprints`: the recording's size, the small files'
   SHA-256); a refresh that finds the shared copy changed, partly deleted or gone publishes
@@ -776,9 +807,42 @@ Invariants worth preserving:
   recording copied only when missing or the wrong size — and records `restored`.
 - File → Share Files… prepares playable media with captions and metadata through
   `RecordingShare.prepare`. Toolbar Share sends the finished summary through Slack.
-  `MeetingSync` records explicit per-meeting publication and connected team folders.
-  `SharedMeeting` contains the public transcript and summary. Linked entries read it
-  directly. Make a Copy imports it into a new local recording with its own transcript.
+- A synced meeting is everything its page needs, and opens in the same page as one's own
+  (`LibraryEntry.shared`, built by `SharedMeeting.entry(in:)` from `Meeting.json` alone), read
+  only: no desk writes (`SpeakerDesk.readOnly`), no summary, ticks or regeneration, and
+  nothing is ever written into the team folder by a viewer. Make a Copy is how a viewer edits.
+  It says who shared it by the publisher's Mac account full name (`SharedMeeting.sharerName`),
+  never the transcript's or the voice library's name for them, which differ between calls.
+  Published: the merged file, `Tracks/Call audio.m4a`, `Tracks/Microphone.m4a`, `Meeting.json`
+  (transcript, summary, waveform, duration, size, roster, the call track's offset, every
+  file's size), `Sources.json` (selected and compared sources, without diagnostics),
+  `Preview.jpg`, `Summary.md`, `Transcript.md`. Never voiceprints, the library, the polls,
+  earlier sources or the raw microphone. Fields added after `mediaStamp` are optional, so
+  older manifests read and older versions ignore them.
+- The shared microphone is a rendering with every stretch the call was not listening
+  silenced (`SharedTrack`, the mix's own gate): the master holds what was said to the room
+  while muted. It is shared only where the mute was followed (`MicrophoneLive.followedMute`:
+  `muteRead`, or more than one live span in files from before that was kept); otherwise the
+  call's track is published alone and offers no switch, since it would be the meeting
+  without its recorder. A copy keeps the tracks to listen to, and `TranscriptionService.tracks`
+  returns none for it: transcribed here, the recorder would come back as this Mac's owner.
+- No file in a team folder is opened before it is here. `CloudFile` reads the file system's
+  own facts (they work for OneDrive, not only iCloud), on a fresh `URL` each time because a
+  `URL` caches what it was first asked; `fileExists` is true of a file that is only in the
+  cloud, and opening one blocks until it has arrived. The recording is fetched when something
+  is played (`Playback.ready`), the tracks when one is switched off, with the provider's own
+  `Progress` for that file (`CloudProgress`, what Finder's pie is drawn from), and there is no
+  time limit: a 90 s one failed on any long call. A recording missing beside its manifest has
+  not been uploaded by its owner yet, and is waited for. `TeamLibrary` is the one place that
+  polls (1.5 s while something moves, 8 s otherwise); rows read its `marks`, which change only
+  when a mark does.
+- Publishing is off `MeetingSync`'s actor, one at a time per recording, and a new meeting is
+  made whole outside the team folder and moved in. JSON there is written with sorted keys:
+  unsorted, Swift's per-launch hashing made an unchanged `Meeting.json` different bytes at
+  every launch, so each launch uploaded every meeting again and left conflict copies
+  ("Meeting-Alex's MacBook Pro.json"), which blocked Stop Syncing. A conflict copy of the
+  manifest carrying the meeting's id is removed; any other file found there is not ours.
+  Uploaded means every published file is (`SharedUpload`), the tracks included.
 - The merged file is named from `recording.json` — the title without unread counters
   or a trailing app segment, the app, and the start (`recording.json`'s `startedAt`, else the folder's name), as
   "Design review – Slack – 2026-11-03 10.08.mp4" — and the name is kept in
@@ -789,7 +853,12 @@ Invariants worth preserving:
 - Loudness is measured with `ebur128=peak=true`, not `loudnorm`'s analysis pass: the same
   integrated loudness and true peak in about a seventh of the time.
 - Balance by loudness, never by peak: speech peaks as high as continuous call
-  audio and averages ~13 dB below it, so peak-matching leaves the mic buried.
+  audio and averages ~13 dB below it, so peak-matching leaves the mic buried. The quieter
+  track is raised (at most 24 dB, through a limiter at −2 dBFS) and the louder is never
+  lowered: taking the difference off the call put a headphone Teams call's merge at
+  −46 LUFS. The microphone is measured through the mute gate, as the mix hears it
+  (`MixDecision.microphoneGated`; older decisions are measured again, their alignment
+  kept): measured raw, a call muted nine tenths of the time read 9 dB under the owner's speech.
 - Speaker bleed is checked before the mic is boosted, on the aligned envelopes of the
   microphone, and a bleeding mic is held
   under the call rather than summed with it. On speakers the far end is already in

@@ -24,8 +24,6 @@ struct SetupPanel: View {
         }
     }
 
-    /// A detected call comes first, with its own Record buttons, and macOS's picker moves
-    /// to Other Window…. With no call, the two picker commands are the whole choice.
     @ViewBuilder private var start: some View {
         if controller.ongoingCalls.isEmpty {
             pickerButtons
@@ -59,7 +57,7 @@ struct SetupPanel: View {
     /// "Starting…" on whichever of the two was pressed.
     private func title(video: Bool) -> String {
         controller.phase == .starting && controller.configuration.video == video
-            ? "Starting…" : Wording.record(video: video)
+            ? "Starting…" : "\(Wording.recordingMode(video: video))…"
     }
 
     @ViewBuilder private var advisory: some View {
@@ -90,10 +88,7 @@ struct SetupPanel: View {
     }
 }
 
-/// The detected calls, each with its own Record buttons, then Other Window… for macOS's
-/// picker. The menu bar panel shows it in place of its two picker buttons; the library
-/// window's record buttons show it in a popover (`NewRecordingButton`). `chose` runs after
-/// any of its buttons, so a popover can close.
+/// `chose` lets the library popover close when the user picks a recording format.
 struct OngoingCallsChooser: View {
     @Bindable var controller: RecordingController
     var chose: () -> Void = {}
@@ -184,7 +179,7 @@ private struct OngoingCallRow: View {
     private func title(video: Bool) -> String {
         controller.phase == .starting && controller.configuration.video == video
             && controller.configuration.capture == call.choice
-            ? "Starting…" : Wording.recordCall(video: video)
+            ? "Starting…" : Wording.recordingMode(video: video)
     }
 
     private var icon: NSImage {
