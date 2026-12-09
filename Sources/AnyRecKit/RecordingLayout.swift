@@ -142,7 +142,9 @@ public struct RecordingLayout: Sendable, Equatable {
                 .map { url.appendingPathComponent($0.lastPathComponent) }
         }
         var found: [String: URL] = [:]
-        for file in list(folder(place)) { found[file.lastPathComponent] = file }
+        for file in list(folder(place)) where place != .top || Self.place(of: file.lastPathComponent) == .top {
+            found[file.lastPathComponent] = file
+        }
         if place != .top {
             for file in list(directory) where Self.place(of: file.lastPathComponent) == place {
                 let name = Self.currentName(file.lastPathComponent)
