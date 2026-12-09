@@ -141,7 +141,7 @@ struct AlignedMixTests {
                 == "[1:a]atrim=start=0.5120,asetpts=PTS-STARTPTS[sys];[sys]volume=-2.0dB[g1];[0:a][g1]" + sum)
         let ducked = MixPlan(balance: .duckedMicrophone, alignment: .init(systemAudio: 0.512))
         #expect(ducked.filter(systemAudio: 1, microphone: 0)
-                == "[1:a]atrim=start=0.5120,asetpts=PTS-STARTPTS[sys];[sys]asplit[key][call];"
+                == "[1:a]atrim=start=0.5120,asetpts=PTS-STARTPTS[sys];[sys]asplit[key0][call];[key0]apad[key];"
                 + "[0:a][key]\(MixPlan.duck)[mic];[call][mic]" + sum)
     }
 
@@ -166,7 +166,7 @@ struct AlignedMixTests {
     func microphoneOnly() {
         let ducked = MixPlan(balance: .duckedMicrophone, alignment: .init(systemAudio: 0.5))
         #expect(ducked.microphoneFilter(systemAudio: 0, microphone: 1)
-                == "[0:a]atrim=start=0.5000,asetpts=PTS-STARTPTS[sys];[sys]anull[key];"
+                == "[0:a]atrim=start=0.5000,asetpts=PTS-STARTPTS[sys];[sys]anull[key0];[key0]apad[key];"
                 + "[1:a][key]\(MixPlan.duck)[mic];[mic]anull[a]")
         let matched = MixPlan(balance: .matched(.none), alignment: .init(systemAudio: 0.5, microphone: 0.01))
         #expect(matched.microphoneFilter(systemAudio: 0, microphone: 1)
