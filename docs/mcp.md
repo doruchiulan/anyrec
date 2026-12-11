@@ -65,7 +65,7 @@ directly, not `swift run`, so build output cannot interfere with the MCP stream.
 | `get_summary` | Overview, decisions and actions with owners, timestamps and completion state, speaker labels filled with current names, and `stale` when it no longer matches; legacy Markdown when applicable |
 
 Use a `meeting_id` returned by listing or search. IDs are recording folder names
-("2026-11-18 15.29 QA & Doru - Blueprint – Slack"), not paths; the older `rec-YYYY-MM-DD-HHMMSS`
+("2026-11-18 15.29 Weekly sync – Slack"), not paths; the older `rec-YYYY-MM-DD-HHMMSS`
 id of a renamed folder is still accepted. The server rejects traversal and symlinked
 meetings, subfolders or artifact files.
 It never returns media, embeddings, voice samples, API keys or shared voice files.
@@ -119,3 +119,27 @@ provenance, unchanged files, path confinement and tool argument validation.
 After building, run `python3 scripts/test-mcp.py /absolute/path/to/anyrec` to test
 the actual stdio process against temporary synthetic recordings. It covers the
 handshake, all six tools, pagination, errors and shutdown on EOF.
+
+## Rules to keep
+
+- The app binary is also the MCP server. `AnyRecLaunch` checks for `mcp` before
+  `AnyRecBarApp.main()` and serves `MCPTools` over stdio without touching AppKit, so the
+  cask's app alone can be connected to AI apps (Settings › AI Apps) and no CLI is
+  embedded (it would add ~30 MB an architecture). Nothing may write to standard output
+  on that path. Claude Code's `~/.claude.json` is never written directly: running
+  sessions rewrite it constantly, so changes go through `claude mcp`. The other files
+  are edited in place, with only the `anyrec` entry changed, and a file that cannot be
+  read is never written. The app connects clients to `AnyRec mcp` with no folder: the binary
+  serves the library Settings keeps (`Preferences.recordingsFolder`), and a `--recordings`
+  folder that is gone falls back to it (`MCPTools.root`). Entries used to name the folder,
+  and after the recordings moved off the Desktop every client got "Connection closed"; an
+  older entry of the same binary that still serves the library reads as connected
+  (`MCPLaunch.serves(like:library:exists:)`). The server ignores SIGPIPE and writes standard
+  error with the throwing `write(contentsOf:)`: `FileHandle.write(_:)` raises an Objective-C
+  exception on a closed descriptor, which aborted the process (ten crash reports from 0.11.2). A translocated app (run from Downloads) cannot connect: the
+  path it would hand out is temporary. Claude Desktop and ChatGPT read MCP servers only
+  at launch, so a connected app started before its settings changed offers Restart.
+  The server reads stdio through `TolerantTransport`, which empties `initialize`'s
+  `capabilities`: swift-sdk 0.12.1 types `experimental` as `[String: String]` and refused
+  the ChatGPT app's `{"codex/auth-change": {}}`, so ChatGPT never got the tools. Drop it
+  once a swift-sdk release decodes object-valued capabilities (issues 262, 287).

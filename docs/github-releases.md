@@ -94,3 +94,43 @@ Use the source version in the last two commands. Local notarization uses the
 Set `ANYREC_NOTARY_KEYCHAIN` if that profile is in a separate keychain.
 Without strict mode, local builds may still produce ad-hoc or unnotarized artifacts;
 the GitHub release workflow always enables strict mode.
+
+## Rules to keep
+
+- The bundle records the build SDK in `LC_BUILD_VERSION` and retains the macOS 15.2
+  deployment target. AppKit places the recording actions, inspector toggle and tabs
+  in the native window toolbar. The inspector is attached to the `NavigationSplitView`,
+  not to the recording page: only there is it a full-height column with its own section
+  of the toolbar (its tabs centred, the toggle at the trailing edge). Inside the detail
+  it shared one toolbar strip with the page, the page's buttons ran over it, and keeping
+  them apart took measured spacer items (`ToolbarStrip`, removed). Its toolbar items are
+  declared only while it is shown — a collapsed inspector still contributes them — and
+  the toggle moves to the page's toolbar while it is closed. `.searchable` goes on the
+  split view *inside* `.inspector`: outside it, the field was placed twice.
+- The cask's token is `anyrec-app`, not `anyrec`. A cask and a formula sharing one
+  token in a tap conflict: with the cask installed, a formula install completes but
+  links nothing, and `anyrec` quietly leaves `PATH`.
+- The formula re-signs the CLI and whisper.framework ad hoc in `post_install`. Homebrew
+  rewrites the framework's install name to a path in the keg and signs it ad hoc; the
+  binary, signed with a Team ID and the hardened runtime, then refused to load it ("different
+  Team IDs"), so the Homebrew CLI did not start from 0.5.0 until this was found in 0.7.0.
+  Formulae are not quarantined, so nothing there needs notarization. `post_install` prints
+  a deprecation warning on Homebrew 7; `post_install_steps` would break older Homebrews.
+- The app updates itself with Sparkle (2.10.1, app only; the CLI stays on Homebrew).
+  The feed is `appcast.xml`, uploaded with every release, read from
+  `releases/latest/download/appcast.xml` (`SUFeedURL`); each download is EdDSA-signed and
+  checked against `SUPublicEDKey`. CI fails a release without `SPARKLE_PRIVATE_KEY`.
+  Automatic checks need the owner's yes (Sparkle's second-launch question, Settings ›
+  General); Check for Updates… is always explicit. An update never interrupts a call: a
+  scheduled check's window is withheld while recording, during a call or background
+  work, and offered as a row in the menu bar panel; an accepted update's relaunch waits
+  until nothing is recorded or saved. The cask must not say `auto_updates true` until the
+  release after the first one with Sparkle: with it, `brew upgrade` skips the app, and
+  0.7.0, which has no updater, would never reach one.
+- The app has to be notarised, and a cask does not get you out of it. Casks apply
+  the quarantine flag — `--no-quarantine` is the opt-out — so an unnotarised
+  bundle installs and then refuses to open: `spctl` says `rejected: Unnotarized
+  Developer ID`, and clearing the attribute by hand is the only way in. Formulae
+  are the ones that install unquarantined, which is why the CLI never needed any
+  of this, and why reading across from `Formula/anyrec.rb` gets it wrong.
+- The public app download is a signed DMG. The packaging script uses a private `ditto` archive to notarize the app before placing it in the disk image.
