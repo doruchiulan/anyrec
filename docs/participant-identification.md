@@ -225,13 +225,13 @@ from everyone already in the library, through `RecordingSpeakers.completions(for
 
 - Every name a person answers to is matched — shown name, saved name, aliases, display
   name — ignoring case, diacritics ("ș", "ş" and "s" alike, "ă" and "a") and spacing.
-  A whole name first, then the start of any word ("lun" finds "Andrei Lungu"), then
+  A whole name first, then the start of any word ("exa" finds "Alex Example"), then
   anywhere; within a tier the person whose voice is nearest this one first.
 - The owner, people another speaker in this recording carries, and the speaker's own
   person are left out, unless the text is exactly one of their names.
 - With nothing typed, the saved voices nearest this voice, with no threshold, top six.
 - Each completion shows the name the transcript will show and, when another of their
-  names matched, that one: "Andrei Lungu — also Andi".
+  names matched, that one: "Alex Example — also Lex".
 - Return or a click fills the field with the shown name; Return or Save then names the
   voice. A name that is exactly one person's (`person(for:typed:)`) files the print under
   that person's saved name (`SpeakerEditing.name(…, person:)`, `VoiceNaming.apply(…,
@@ -241,8 +241,8 @@ from everyone already in the library, through `RecordingSpeakers.completions(for
   the voice, when there was one, is filed as an alias under the saved name the print
   went to.
 - The terminal prompt uses the same list: typed text exactly one person answers to is
-  used directly; text matching people already named lists them first ("1) Andrei
-  Lungu (also Andi)"), and ⏎ keeps what was typed.
+  used directly; text matching people already named lists them first ("1) Alex
+  Example (also Lex)"), and ⏎ keeps what was typed.
 
 Nothing here calls a model or leaves the machine.
 
@@ -256,3 +256,7 @@ voices the indicators clearly pointed at got names — one in the latest 1:1, tw
 4-person call, three in the Teams call — and no far-end voice lost a name it had.
 The only names that disappeared were the owner's own nickname on voices that were the
 owner, which went back to "Me".
+
+## Rules to keep
+
+The rules this design must keep are in [participant identification rules](participant-identification-rules.md).

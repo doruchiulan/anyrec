@@ -21,3 +21,6 @@ logs/
 *.p12
 *.p8
 *.keychain-db
+
+# Agent worktrees
+.worktrees/
