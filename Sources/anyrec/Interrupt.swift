@@ -11,13 +11,6 @@ final class Interrupt: @unchecked Sendable {
     private var fired = false
     private var sources: [DispatchSourceSignal] = []
 
-    static func wait(until stopped: () -> Bool = { false }) async {
-        let interrupt = watching()
-        while !Task.isCancelled, !interrupt.isTriggered, !stopped() {
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-    }
-
     /// Watches without suspending, so a redraw loop can poll it between keypresses.
     /// The caller must hold on to the result: releasing it cancels the watch.
     static func watching() -> Interrupt {
@@ -27,6 +20,12 @@ final class Interrupt: @unchecked Sendable {
     }
 
     var isTriggered: Bool { lock.withLock { fired } }
+
+    func wait(until stopped: () -> Bool = { false }) async {
+        while !Task.isCancelled, !isTriggered, !stopped() {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
 
     deinit {
         sources.forEach { $0.cancel() }
