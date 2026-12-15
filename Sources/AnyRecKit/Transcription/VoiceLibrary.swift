@@ -458,12 +458,14 @@ public struct VoiceLibrary: Sendable, Equatable {
                 at: directory, includingPropertiesForKeys: nil)) ?? []
         let people = files
             .filter { $0.pathExtension == "json" }
-            .compactMap { url -> Person? in
-                guard let data = try? Data(contentsOf: url) else { return nil }
-                return try? JSONDecoder().decode(Person.self, from: data)
-            }
+            .compactMap(person(at:))
             .sorted { $0.name < $1.name }
         return VoiceLibrary(people: people)
+    }
+
+    private static func person(at url: URL) -> Person? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Person.self, from: data)
     }
 
     public func save(to directory: URL = directory) throws {
@@ -478,7 +480,8 @@ public struct VoiceLibrary: Sendable, Equatable {
             try JSONEncoder().encode(person).write(to: url, options: .atomic)
             kept.insert(url.standardizedFileURL)
         }
-        for url in existing where !kept.contains(url.standardizedFileURL) {
+        // A file `load` could not read was never in `people`, so its absence is no removal.
+        for url in existing where !kept.contains(url.standardizedFileURL) && Self.person(at: url) != nil {
             try? FileManager.default.removeItem(at: url)
         }
     }
