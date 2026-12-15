@@ -72,20 +72,18 @@ final class ParticipantAccessibility {
         var node = ParticipantLabels.Node(role: role, labels: labels,
             identifier: identifier,
             classes: value(element, "AXDOMClassList") ?? [])
-        guard let children = children(of: element) else { return nil }
-        for child in children {
+        for child in children(of: element) {
             guard let read = read(child, depth: depth + 1, remaining: &remaining, deadline: deadline) else { return nil }
             node.children.append(read)
         }
         return node
     }
 
-    private func children(of element: AXUIElement) -> [AXUIElement]? {
+    /// An element that will not list its children is read as a leaf, not as a failed window.
+    private func children(of element: AXUIElement) -> [AXUIElement] {
         var result: CFTypeRef?
-        let status = AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &result)
-        if status == .attributeUnsupported || status == .noValue { return [] }
-        guard status == .success else { return nil }
-        return result as? [AXUIElement]
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &result) == .success else { return [] }
+        return result as? [AXUIElement] ?? []
     }
 
     private func value<T>(_ element: AXUIElement, _ attribute: String) -> T? {
