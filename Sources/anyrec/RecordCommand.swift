@@ -78,8 +78,10 @@ struct Record: AsyncParsableCommand {
         print(startBanner(session))
         if let warning = ffmpegWarning() { print(warning) }
 
-        await Interrupt.wait(until: { session.captureEnded })
+        let interrupt = Interrupt.watching()
+        await interrupt.wait(until: { session.captureEnded })
         let outcome = try await session.stop { print("\n" + SummaryReport.status($0)) }
+        withExtendedLifetime(interrupt) {}
         print(SummaryReport.render(outcome))
         await TranscriptReport.follow(session)
     }

@@ -37,13 +37,14 @@ public struct MCPLaunch: Equatable, Sendable {
     }
 
     /// Runs what `launch`, the app's own, runs: the same binary serving `library`, either
-    /// named outright or because the folder it names is gone (`MCPTools.root`).
-    public func serves(like launch: MCPLaunch, library: String, exists: (String) -> Bool) -> Bool {
+    /// named outright or because the folder it names was the library and is gone (`MCPTools.root`).
+    public func serves(like launch: MCPLaunch, library: String, former: [String] = [], exists: (String) -> Bool) -> Bool {
         guard self != launch else { return true }
         guard command == launch.command, arguments.first == "mcp", launch.arguments == ["mcp"] else { return false }
         guard let folder = recordings else { return arguments == ["mcp"] }
         return arguments == ["mcp", "--recordings", folder]
-            && (folder.expandingTilde == library.expandingTilde || !exists(folder.expandingTilde))
+            && (folder.expandingTilde == library.expandingTilde
+                || (!exists(folder.expandingTilde) && MCPTools.wasLibrary(folder, former: former)))
     }
 
     /// The `mcpServers` shape most clients take, for pasting into ones not listed.
@@ -134,8 +135,8 @@ public struct AgentConnections: Sendable {
     }
 
     /// `library`, for the app's own launch: an older entry of the same binary that still
-    /// serves it counts as connected (`MCPLaunch.serves(like:library:exists:)`).
-    public func state(of app: AgentApp, for launch: MCPLaunch, library: String? = nil) -> AgentConnection {
+    /// serves it counts as connected (`MCPLaunch.serves(like:library:former:exists:)`).
+    public func state(of app: AgentApp, for launch: MCPLaunch, library: String? = nil, former: [String] = []) -> AgentConnection {
         let file = settingsFile(of: app)
         let entry: Entry
         do { entry = try self.entry(of: app) } catch { return .unreadable(file) }
@@ -143,7 +144,7 @@ public struct AgentConnections: Sendable {
         case .none: return isInstalled(app) ? .notConnected : .notInstalled
         case .found(let found):
             guard let found else { return .connectedElsewhere(nil) }
-            let same = library.map { found.serves(like: launch, library: $0, exists: Self.isDirectory) } ?? (found == launch)
+            let same = library.map { found.serves(like: launch, library: $0, former: former, exists: Self.isDirectory) } ?? (found == launch)
             return same ? .connected : .connectedElsewhere(found)
         case .inline: return .connectedElsewhere(nil)
         }

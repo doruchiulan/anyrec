@@ -428,10 +428,10 @@ enum ParticipantAttribution {
     /// A name the call window gave to two voices cannot be both of them. Voices named by
     /// the call window alone give it up; voiceprint matches are left as they were.
     private static func rejectDuplicateNames(_ result: inout RecordingVoices) {
-        let groups = Dictionary(grouping: result.voices.filter { $0.name != nil }, by: { VoiceLibrary.normalized($0.name!) })
+        let shown = result.voices.map(shownNames)
         for index in result.voices.indices {
             let voice = result.voices[index]
-            guard let name = voice.name, groups[VoiceLibrary.normalized(name), default: []].count > 1,
+            guard let name = voice.name, shown.filter({ $0.contains(VoiceLibrary.normalized(name)) }).count > 1,
                   let evidence = voice.identityEvidence, evidence.voiceprintName == nil else { continue }
             result.voices[index].name = nil
             var record = SpeakerIdentityEvidence(callNames: evidence.callNames, voiceprintName: nil, conflict: true)
@@ -441,6 +441,18 @@ enum ParticipantAttribution {
             record.fusedNames = evidence.fusedNames
             result.voices[index].identityEvidence = record
         }
+    }
+
+    /// The names a voice can end up shown under: its own, and for a voiceprint match the
+    /// call window's name, which `showDisplayNames` puts on it last.
+    private static func shownNames(_ voice: RecordingVoices.Voice) -> Set<String> {
+        guard let name = voice.name else { return [] }
+        var names: Set<String> = [VoiceLibrary.normalized(name)]
+        if let evidence = voice.identityEvidence, evidence.voiceprintName != nil, !evidence.conflict,
+           let call = evidence.callName {
+            names.insert(VoiceLibrary.normalized(call))
+        }
+        return names
     }
 
     /// Letters again by first appearance, so a voice given back to the owner leaves no gap

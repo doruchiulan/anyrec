@@ -19,8 +19,8 @@ enum AnyRecLaunch {
         serve(arguments.dropFirst())
     }
 
-    /// Serves the app's library, wherever Settings keeps it; `--recordings` while the folder
-    /// it names is there (`MCPTools.root`).
+    /// Serves the app's library, wherever Settings keeps it; `--recordings` names another
+    /// folder, which stands for the library only when it is a former home of it (`MCPTools.root`).
     private static func serve(_ options: ArraySlice<String>) -> Never {
         /// A client that has gone away leaves a closed pipe: writing to it is then an error
         /// to ignore, not a signal that ends the process.
@@ -34,7 +34,8 @@ enum AnyRecLaunch {
             }
             requested = folder
         }
-        let root = MCPTools.root(requested: requested, library: Preferences.recordingsFolder ?? Defaults.outputRoot)
+        let root = MCPTools.root(requested: requested, library: Preferences.recordingsFolder ?? Defaults.outputRoot,
+                                 former: Preferences.formerRecordingsFolders)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         Task {
             do {

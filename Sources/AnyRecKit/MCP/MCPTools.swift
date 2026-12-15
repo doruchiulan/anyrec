@@ -16,11 +16,22 @@ public enum MCPTools {
     }
 
     /// The folder the app's binary serves: `requested` while it is there, else the app's
-    /// library. The app wrote the folder into each AI app's entry when it was connected;
-    /// once the recordings moved, the server refused to start over a folder that was gone.
-    public static func root(requested: String?, library: String, exists: (String) -> Bool = AgentConnections.isDirectory) -> String {
-        guard let requested, exists(requested.expandingTilde) else { return library.expandingTilde }
-        return requested.expandingTilde
+    /// library when `requested` is where the library used to be. The app wrote the folder
+    /// into each AI app's entry when it was connected; once the recordings moved, the server
+    /// refused to start over a folder that was gone. Any other missing folder is served as
+    /// asked, so the server refuses it: it may be a subset the client was restricted to.
+    public static func root(requested: String?, library: String, former: [String] = [],
+                            exists: (String) -> Bool = AgentConnections.isDirectory) -> String {
+        guard let requested else { return library.expandingTilde }
+        let folder = requested.expandingTilde
+        guard !exists(folder), wasLibrary(folder, former: former) else { return folder }
+        return library.expandingTilde
+    }
+
+    /// The app's earlier homes for recordings, and any folder it moved them out of.
+    public static func wasLibrary(_ folder: String, former: [String]) -> Bool {
+        ([Defaults.legacyOutputRoot, Defaults.outputRoot] + former)
+            .contains { $0.expandingTilde == folder.expandingTilde }
     }
 
     static func server(reader: MeetingReader, version: String) async -> Server {

@@ -122,7 +122,9 @@ public struct MixPlan: Sendable, Equatable {
             ])
         case .duckedMicrophone:
             stages += [
-                system + "asplit[key][call]",
+                system + "asplit[key0][call]",
+                // sidechaincompress stops at its shorter input; a padded key lets the microphone run on.
+                "[key0]apad[key]",
                 mic + "[key]" + Self.duck + "[mic]",
                 "[call][mic]" + Self.sum(2),
             ]
@@ -142,7 +144,7 @@ public struct MixPlan: Sendable, Equatable {
             /// assert (`best_input >= 0`) and the check lost its lined-up row; summed in at
             /// nothing, a mono microphone was upmixed against the stereo call, 3 dB down.
             return whole
-                .replacingOccurrences(of: "asplit[key][call]", with: "anull[key]")
+                .replacingOccurrences(of: "asplit[key0][call]", with: "anull[key0]")
                 .replacingOccurrences(of: "[call][mic]" + Self.sum(2), with: "[mic]anull[a]")
         case .matched:
             var stages: [String] = []

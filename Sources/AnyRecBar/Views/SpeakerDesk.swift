@@ -161,11 +161,12 @@ final class SpeakerDesk {
         perform { try TranscriptSpeakerReview.apply(corrections, in: directory) }
     }
 
-    /// Every answer can be taken back: the transcript's selection and layers, and the voice
-    /// library, as they were just before it.
+    /// Every answer can be taken back: the transcript's selection and layers as they were
+    /// just before it, and the voice library's change from `library` to `libraryAfter`.
     private struct Snapshot {
         let files: [URL: Data]
         let library: VoiceLibrary
+        var libraryAfter: VoiceLibrary?
     }
     private var history: [Snapshot] = []
     var canUndo: Bool { !history.isEmpty }
@@ -184,7 +185,11 @@ final class SpeakerDesk {
         let layout = RecordingLayout(directory: directory)
         for url in layout.files(in: .transcripts) where last.files[url] == nil { try? FileManager.default.removeItem(at: url) }
         for (url, data) in last.files { try? data.write(to: url, options: .atomic) }
-        try? last.library.save()
+        if let after = last.libraryAfter {
+            var library = VoiceLibrary.load()
+            library.takeBack(from: last.library, to: after)
+            try? library.save()
+        }
         _ = try? TranscriptStore.render(in: directory)
         failure = nil
         controller.reloadPeople()
@@ -198,14 +203,16 @@ final class SpeakerDesk {
     /// is re-read: the entry's revision moves and the page reloads what it shows.
     private func perform(_ change: () throws -> [URL]) {
         guard !busy, !readOnly else { return }
-        history.append(snapshot())
-        if history.count > 20 { history.removeFirst() }
+        var before = snapshot()
         do {
             _ = try change()
             failure = nil
         } catch {
             failure = error.localizedDescription
         }
+        before.libraryAfter = VoiceLibrary.load()
+        history.append(before)
+        if history.count > 20 { history.removeFirst() }
         controller.reloadPeople()
         Task {
             await controller.reloadLibrary()

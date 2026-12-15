@@ -60,14 +60,16 @@ public struct OpenAITranscriber: Transcriber {
 
         var utterances: [Utterance] = []
         var heard: String?
+        var letters = UploadLetters()
         for chunk in try AudioChunks.split(url, speech: spans(regions), into: scratch) {
             let answer = try await send(chunk.url, language: language)
             heard = heard ?? answer.language
+            letters.nextUpload()
             utterances += (answer.segments ?? []).map { segment in
                 Utterance(
                     start: segment.start + chunk.start, end: segment.end + chunk.start,
                     text: segment.text,
-                    speaker: segment.speaker.map(Speaker.voice) ?? .others
+                    speaker: segment.speaker.map { .voice(letters.letter(for: $0)) } ?? .others
                 )
             }
         }

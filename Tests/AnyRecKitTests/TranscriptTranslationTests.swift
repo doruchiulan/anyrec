@@ -80,6 +80,22 @@ struct TranscriptTranslationTests {
         #expect(TranscriptStore.current(in: directory).flatMap(TranscriptTranslation.read)?.language == "English")
     }
 
+    @Test("The translated transcript saves as Markdown with the translation in each turn")
+    func markdownDocument() async throws {
+        let directory = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        _ = try await TranscriptTranslation.write(in: directory, request: request) { _, _, _ in Self.reply }
+        let current = try #require(TranscriptStore.current(in: directory))
+        let translation = try #require(TranscriptTranslation.read(for: current))
+        let document = translation.document(of: current.named, title: "Weekly sync: 3/4")
+        #expect(document.fileName == "Weekly sync- 3-4 (English).md")
+        #expect(document.markdown.hasPrefix("# Weekly sync: 3/4 (English)\n"))
+        #expect(document.markdown.contains("transcribed by parakeet, translated into English"))
+        #expect(document.markdown.contains(":** Hello, Sasha."))
+        #expect(document.markdown.contains(":** I'll send it Friday."))
+        #expect(!document.markdown.contains("Bună"))
+    }
+
     private static let reply = #"{"lines":[{"id":1,"text":"I'll send it Friday."},{"id":0,"text":"Hello, Sasha."}]}"#
 
     private func wording(source: String, text: String) -> WordingLayer {
