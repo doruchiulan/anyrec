@@ -214,9 +214,10 @@ public enum VoiceNaming {
                 alias = display
             }
             /// Named again as the person an earlier naming made: still that naming's record.
+            /// An alias filed beside a refused print is recorded too, so a rename takes it back.
             voices.voices[index].filed = filing.map {
                 RecordingVoices.Voice.Filing(person: $0.name, createdPerson: $0.created || made == $0.name, alias: alias)
-            }
+            } ?? alias.map { RecordingVoices.Voice.Filing(person: filed, createdPerson: made == filed, alias: $0) }
             voices.voices[index].kept = considered.admission
             if let made, made != filing?.name { emptied.append(made) }
         }
