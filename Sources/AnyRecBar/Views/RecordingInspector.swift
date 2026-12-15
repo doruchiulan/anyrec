@@ -1,6 +1,7 @@
 import AnyRecKit
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RecordingInspector: View {
     @Bindable var controller: RecordingController
@@ -84,9 +85,12 @@ struct RecordingInspector: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 Spacer()
-                Button("Copy Translation", systemImage: "document.on.document") { copyTranslation(language) }
+                Button("Copy Translation", systemImage: "document.on.document") { copyTranslation() }
                     .labelStyle(.iconOnly)
                     .help("Copy Translation")
+                Button("Save Translation as Markdown…", systemImage: "square.and.arrow.down") { saveTranslation() }
+                    .labelStyle(.iconOnly)
+                    .help("Save Translation as Markdown…")
             }
             TranscriptTranslationAction(controller: controller, entry: entry, language: language)
             if language == nil { Spacer() }
@@ -94,13 +98,30 @@ struct RecordingInspector: View {
         .padding([.horizontal, .bottom], 12)
     }
 
-    private func copyTranslation(_ language: String) {
-        guard let translation = recording.translation, let transcript = recording.transcript else { return }
-        let lines = transcript.named(recording.voices?.names ?? [:]).utterances
-        let translated = Transcript(utterances: translation.utterances(for: lines), language: nil, engine: "translation")
+    private var translatedDocument: TranscriptTranslation.Document? {
+        guard let translation = recording.translation, let transcript = recording.transcript else { return nil }
+        return translation.document(of: transcript.named(recording.voices?.names ?? [:]), title: Wording.title(of: entry))
+    }
+
+    private func copyTranslation() {
+        guard let document = translatedDocument else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(
-            translated.markdown(title: "\(Wording.title(of: entry)) (\(language))"), forType: .string)
+        NSPasteboard.general.setString(document.markdown, forType: .string)
+    }
+
+    private func saveTranslation() {
+        guard let document = translatedDocument else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        panel.nameFieldStringValue = document.fileName
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try Data(document.markdown.utf8).write(to: url, options: .atomic)
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
     }
 
     @ViewBuilder private var transcriptLines: some View {
