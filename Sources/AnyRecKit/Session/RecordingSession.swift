@@ -150,17 +150,26 @@ public final class RecordingSession {
     public func finishCapture() async throws -> CapturedRecording {
         stoppedAt = Date()
         let live = microphone.stop()
-        let evidence = participants.stop()
-        let summary = try await recorder.stop()
-        if var info = RecordingInfo.read(plan.directory), let timing = summary.timing {
-            info.timing = timing
-            try? info.write(to: plan.directory)
+        let summary = try await Self.finish(plan, live: live, evidence: participants.stop()) {
+            try await recorder.stop()
         }
+        return CapturedRecording(summary: summary, microphoneLive: live)
+    }
+
+    /// The mute and participant evidence is written before the tracks are finalised: a
+    /// stream that died throws from `stop`, and the tracks it kept still need it.
+    static func finish(_ plan: OutputPlan, live: MicrophoneLive?, evidence: CallParticipants,
+                       stop: () async throws -> RecordingSummary) async throws -> RecordingSummary {
         try? live?.write(to: plan.layout.writeURL("microphone-live.json"))
         if evidence.observations.contains(where: { !$0.participants.isEmpty }) {
             try? evidence.write(in: plan.directory)
         }
-        return CapturedRecording(summary: summary, microphoneLive: live)
+        let summary = try await stop()
+        if var info = RecordingInfo.read(plan.directory), let timing = summary.timing {
+            info.timing = timing
+            try? info.write(to: plan.directory)
+        }
+        return summary
     }
 
     /// Nil when no transcript was asked for.
