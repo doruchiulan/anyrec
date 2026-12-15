@@ -36,7 +36,7 @@ struct MixPlanTests {
         let graph = ducked.filter(systemAudio: 1, microphone: 0)
 
         #expect(
-            graph == "[1:a]asplit[key][call];[0:a][key]\(MixPlan.duck)[mic];[call][mic]" + sum)
+            graph == "[1:a]asplit[key0][call];[key0]apad[key];[0:a][key]\(MixPlan.duck)[mic];[call][mic]" + sum)
         #expect(ducked.notes == [SpeakerBleed.warning])
         #expect(MixPlan.duck == "sidechaincompress=threshold=0.002:ratio=20:attack=5:release=300")
     }
@@ -59,7 +59,7 @@ struct MixPlanTests {
 
         #expect(
             plan.filter(systemAudio: 1, microphone: 2)
-                == "[2:a]volume=0[live];[1:a]asplit[key][call];[live][key]\(MixPlan.duck)[mic]"
+                == "[2:a]volume=0[live];[1:a]asplit[key0][call];[key0]apad[key];[live][key]\(MixPlan.duck)[mic]"
                 + ";[call][mic]" + sum)
         #expect(plan.notes.count == 2)
         #expect(plan.notes[1].hasPrefix("The call was not listening to the microphone for 0:10"))
