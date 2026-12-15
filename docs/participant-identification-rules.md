@@ -105,7 +105,11 @@ The rules that speaker naming, the voice library and the People panel must keep.
   row, review cards, auto-opened voice rows with rename and "give every line" sections, the
   same behind Change…, and "Change who you are") because the owner could not tell them apart.
   It asks one plain question at a time (`RecordingSpeakers.questions`) and answers by picking
-  a person; whether that renames or joins two rows is `SpeakerDesk.assign`'s business. A
+  a person; whether that renames or joins two rows is `SpeakerDesk.assign`'s business. Each
+  question says what its answer moves and whether it can teach the library the voice (only a
+  whole voice of one person with a print and 20 s of speech) or fixes this call only. A mixed
+  voice's lines the call window showed one of its people alone on are assigned as its question
+  appears, once and undoably, so only the lines it could not settle are asked. A
   transcript label opens `LinePersonPicker`, which moves that one line only. What follows
   describes the older panel and still holds for the Kit's rows. The panel lists every
   speaker with lines, Me included, those needing a look first (unnamed, conflicting,
