@@ -109,9 +109,11 @@ final class AgentLinks {
 
     func refresh(for launch: MCPLaunch, library: String? = nil) async {
         if let library { self.library = library }
-        let connections = connections, served = self.library
+        let connections = connections, served = self.library, former = Preferences.formerRecordingsFolders
         states = await Task.detached {
-            Dictionary(uniqueKeysWithValues: AgentApp.allCases.map { ($0, connections.state(of: $0, for: launch, library: served)) })
+            Dictionary(uniqueKeysWithValues: AgentApp.allCases.map {
+                ($0, connections.state(of: $0, for: launch, library: served, former: former))
+            })
         }.value
         stale = Set(AgentApp.allCases.filter { app in
             guard states[app] == .connected, let changed = changed(app) else { return false }
