@@ -118,6 +118,22 @@ final class SpeakerDesk {
         }
     }
 
+    /// Questions whose clear lines were already given out, so an Undo is not redone.
+    private var clearAssigned: Set<String> = []
+
+    /// Gives a mixed voice's lines the call window settled to the people it showed, once per
+    /// question and as one Undo, so the question asks only about the rest. How many moved.
+    func assignClear(_ question: RecordingSpeakers.Question) -> Int {
+        guard !readOnly, !busy, let speakers, clearAssigned.insert(question.id).inserted else { return 0 }
+        let clear = speakers.clearGuesses(for: question)
+        guard !clear.isEmpty else { return 0 }
+        assignGuesses(clear)
+        return failure == nil ? clear.count : 0
+    }
+
+    /// The last answer filed a voiceprint the library did not have.
+    private(set) var savedVoice = false
+
     /// The model that reads the call for the review, which also places the lines nobody claimed.
     var reviewProvider: SummaryProvider { controller.transcriptionOptions.reviewProvider }
 
@@ -192,6 +208,7 @@ final class SpeakerDesk {
         }
         _ = try? TranscriptStore.render(in: directory)
         failure = nil
+        savedVoice = false
         controller.reloadPeople()
         Task {
             await controller.reloadLibrary()
@@ -210,7 +227,9 @@ final class SpeakerDesk {
         } catch {
             failure = error.localizedDescription
         }
-        before.libraryAfter = VoiceLibrary.load()
+        let after = VoiceLibrary.load()
+        savedVoice = !Set(after.people.flatMap(\.prints)).isSubset(of: before.library.people.flatMap(\.prints))
+        before.libraryAfter = after
         history.append(before)
         if history.count > 20 { history.removeFirst() }
         controller.reloadPeople()

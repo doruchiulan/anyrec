@@ -150,7 +150,7 @@ struct PeoplePanel: View {
     // MARK: Answers
 
     private func answered(_ text: String) {
-        toast = text
+        toast = desk.savedVoice ? "\(text) \(Wording.voiceSaved)" : text
         open = nil
     }
 
