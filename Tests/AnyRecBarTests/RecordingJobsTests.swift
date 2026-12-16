@@ -106,20 +106,33 @@ struct RecordingJobsTests {
         #expect(await ran.directories == [running.directory])
     }
 
-    @Test("Cancel leaves a transcription alone until it reaches its translation")
-    func transcriptionNotCancellable() async throws {
-        let worker = HeldWorker()
-        let jobs = RecordingJobs { request, progress in await worker.run(request, progress: progress) }
-        let request = RecordingJobs.Request(
-            transcribing: URL(fileURLWithPath: "/tmp/anyrec-keep-\(UUID())"), engine: .whisper,
-            translation: .init(language: "English", provider: .codex))
-        jobs.enqueue(request)
-        try await until { jobs.items[request.directory]?.stage == .transcribing }
-        #expect(!jobs.canCancel(request.directory))
-        jobs.cancel(request.directory)
-        await worker.release(request.directory)
+    @Test("Cancel stops a transcription, turns a queued recording into its merge alone, and Cancel All empties the queue")
+    func cancelTranscription() async throws {
+        let running = RecordingJobs.Request(transcribing: URL(fileURLWithPath: "/tmp/anyrec-run-\(UUID())"), engine: .whisper)
+        let recording = request("recorded", engine: .parakeet)
+        let imported = RecordingJobs.Request(transcribing: URL(fileURLWithPath: "/tmp/anyrec-imp-\(UUID())"), engine: .whisper)
+        let ran = Ran()
+        let jobs = RecordingJobs { request, progress in
+            await ran.add(request.directory, engine: request.engine)
+            guard request.engine != nil else { return RecordingJobs.Result() }
+            progress(RecordingJobs.Update(stage: .transcribing, message: "Transcribing…"))
+            try? await Task.sleep(for: .seconds(30))
+            return RecordingJobs.Result(transcript: Task.isCancelled ? .cancelled : .nothingHeard)
+        }
+        jobs.enqueue(running)
+        jobs.enqueue(recording)
+        jobs.enqueue(imported)
+        try await until { jobs.items[running.directory]?.stage == .transcribing }
+        #expect(jobs.canCancel(running.directory) && jobs.canCancelAny)
+        jobs.cancel(recording.directory)
+        #expect(jobs.items[recording.directory]?.request.engine == nil)
+        #expect(!jobs.canCancel(recording.directory))
+        jobs.cancelAll()
         await jobs.waitUntilIdle()
-        #expect(jobs.items[request.directory]?.result?.transcript != nil)
+        if case .cancelled = jobs.items[running.directory]?.result?.transcript {} else { Issue.record("not cancelled") }
+        #expect(jobs.items[running.directory]?.result?.issue == nil)
+        #expect(jobs.items[imported.directory] == nil)
+        #expect(await ran.runs == [running.directory: .whisper, recording.directory: .none])
     }
 
     private func request(_ name: String, engine: TranscriptionEngine) -> RecordingJobs.Request {
@@ -184,7 +197,11 @@ struct RecordingJobsTests {
 
 private actor Ran {
     private(set) var directories: [URL] = []
-    func add(_ directory: URL) { directories.append(directory) }
+    private(set) var runs: [URL: TranscriptionEngine?] = [:]
+    func add(_ directory: URL, engine: TranscriptionEngine? = nil) {
+        directories.append(directory)
+        runs[directory] = engine
+    }
 }
 
 private actor HeldWorker {

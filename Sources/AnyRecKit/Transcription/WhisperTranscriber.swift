@@ -89,9 +89,17 @@ public struct WhisperTranscriber: Transcriber {
             params.vad_params = whisper_vad_default_params()
         }
 
-        let status = samples.withUnsafeBufferPointer {
-            whisper_full(context, params, $0.baseAddress, Int32($0.count))
+        let abort = AbortFlag()
+        params.abort_callback = { data in data.map { Unmanaged<AbortFlag>.fromOpaque($0).takeUnretainedValue().isSet } ?? false }
+        params.abort_callback_user_data = Unmanaged.passUnretained(abort).toOpaque()
+        let status = await withTaskCancellationHandler {
+            withExtendedLifetime(abort) {
+                samples.withUnsafeBufferPointer { whisper_full(context, params, $0.baseAddress, Int32($0.count)) }
+            }
+        } onCancel: {
+            abort.set()
         }
+        try Task.checkCancellation()
         guard status == 0 else {
             throw TranscriptionError.engineFailed(engine: name, log: "whisper_full failed with \(status).")
         }
@@ -130,4 +138,13 @@ public struct WhisperTranscriber: Transcriber {
     private static func size(of url: URL) -> Int {
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
+}
+
+/// Read by whisper between its steps, so a cancelled task stops it mid-file.
+private final class AbortFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var raised = false
+
+    var isSet: Bool { lock.withLock { raised } }
+    func set() { lock.withLock { raised = true } }
 }

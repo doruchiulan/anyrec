@@ -782,6 +782,8 @@ enum Wording {
             "Wrote \(files.count == 1 ? "a transcript" : "\(files.count) transcript files")"
         case .nothingHeard:
             "Nothing was heard, so there is no transcript"
+        case .cancelled:
+            "Transcription was cancelled"
         case .failed(let reason, let remedy):
             ["No transcript: \(reason)", remedy.map(self.remedy)]
                 .compactMap { $0 }.joined(separator: " ")

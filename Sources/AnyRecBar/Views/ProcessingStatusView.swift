@@ -14,7 +14,14 @@ struct ProcessingStatusView: View {
                         ProgressView().controlSize(.small)
                         Text(compact ? heading : message)
                             .font(.callout).foregroundStyle(.secondary)
-                        if !compact { CancelTranslationButton(jobs: controller.processing, directory: directory) }
+                        if !compact {
+                            if controller.summarizing.contains(directory) {
+                                Button("Cancel") { controller.cancelWork(on: directory) }.controlSize(.small)
+                                    .help("Stop writing the summary.")
+                            } else {
+                                CancelProcessingButton(jobs: controller.processing, directory: directory)
+                            }
+                        }
                     }
                     .help(message)
                 } else {

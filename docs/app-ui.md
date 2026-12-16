@@ -148,6 +148,13 @@
   transcript stays in view while the video plays. Settings is a toolbar of panes, reopened on
   the last one. Every command is in the menu bar — toolbar items, context-menu items
   and the helper's actions are copies of menu commands, never the only way in.
+- Background work can be stopped where its progress shows, and from Recording › Cancel
+  Processing (the selected recording) and Cancel All Processing (every recording's
+  transcription, review, summary and translation, and an import). A merge is never
+  cancelled: it makes the recording one file, so a queued recording keeps only its
+  merge. A cancelled job is not a failure and shows no error, and what it had already
+  published stays selected. Engine and speaker-model downloads have Cancel beside their
+  progress in Settings; a partial download is never installed.
 - The menu bar item can be switched off (Settings › General), because whether an
   item is in the menu bar is the person's call, and the system hides items when the
   menu bar is full. The switch sets the status item's `isVisible` live, and ⌘-dragging

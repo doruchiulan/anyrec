@@ -88,7 +88,7 @@ struct TranscriptTranslationStatus: View {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(item.message).font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    CancelTranslationButton(jobs: jobs, directory: directory)
+                    CancelProcessingButton(jobs: jobs, directory: directory)
                 }
                 .padding([.horizontal, .bottom], 12)
             } else if let failure = item.result?.translationFailure {
@@ -98,7 +98,7 @@ struct TranscriptTranslationStatus: View {
     }
 }
 
-struct CancelTranslationButton: View {
+struct CancelProcessingButton: View {
     let jobs: RecordingJobs
     let directory: URL
 
@@ -106,7 +106,7 @@ struct CancelTranslationButton: View {
         if jobs.canCancel(directory) {
             Button("Cancel") { jobs.cancel(directory) }
                 .controlSize(.small)
-                .help("Stop translating. The transcript stays as it is.")
+                .help(Wording.cancelProcessingHelp(jobs.items[directory]))
         }
     }
 }

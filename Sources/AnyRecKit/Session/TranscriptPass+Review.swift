@@ -5,6 +5,7 @@ extension TranscriptPass {
         _ job: TranscriptionService.Job, directory: URL, options: TranscriptionOptions, summary: SummaryRequest?,
         progress: @escaping @Sendable (String) -> Void, complete: @escaping TranscriptReviewer.Completion
     ) async throws -> TranscriptOutcome {
+        try Task.checkCancellation()
         let readiness = await Readiness.probe()
         let available = Set(TranscriptionEngine.allCases.filter { readiness.of($0).isReady })
         var engines = options.engines(preferred: job.engine, available: available)

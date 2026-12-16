@@ -109,6 +109,8 @@ struct Transcribe: AsyncParsableCommand {
         switch outcome {
         case .nothingHeard:
             print("Nothing was said, or nothing was heard — no transcript written.")
+        case .cancelled:
+            print("Cancelled.")
         case .failed(let reason, let remedy):
             throw Explained(message: ([reason] + (remedy.map { [$0.advice] } ?? [])).joined(separator: "\n"))
         case .written(let files, _, let voices, let summary):

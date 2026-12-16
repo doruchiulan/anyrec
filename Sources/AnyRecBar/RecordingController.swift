@@ -178,7 +178,7 @@ final class RecordingController {
     /// wrong with one. Held here, not in the detail view: a summary outlives the window.
     private(set) var summarizing: Set<URL> = []
     private(set) var summaryFailures: [URL: String] = [:]
-    private var summaryTasks: [URL: Task<Void, Never>] = [:]
+    private(set) var summaryTasks: [URL: Task<Void, Never>] = [:]
     /// The people anyrec has been told the names of, for the library's People list.
     private(set) var people: [VoiceLibrary.Person] = []
 
@@ -189,7 +189,8 @@ final class RecordingController {
     /// What the library window has open. Set by the panel's "Open in AnyRec" too.
     var selection: URL?
     private var ticker: Task<Void, Never>?
-    private var setup: Task<Void, Never>?
+    private(set) var setup: Task<Void, Never>?
+    private(set) var speakerSetup: Task<Void, Never>?
     private var askedForScreen = false
     private var askedForAccessibility = false
     private let picker = SystemPicker()
@@ -420,7 +421,7 @@ final class RecordingController {
             do {
                 _ = try await SummaryPass.write(in: folder, request: SummaryRequest(provider: provider, language: language))
             } catch {
-                summaryFailures[folder] = "\(error)"
+                if !Task.isCancelled { summaryFailures[folder] = "\(error)" }
             }
             summarizing.remove(folder)
             summaryTasks[folder] = nil
@@ -751,7 +752,7 @@ final class RecordingController {
                         }
                     }
                 } catch {
-                    setupFailure = "\(error)"
+                    if !Task.isCancelled { setupFailure = "\(error)" }
                     break
                 }
             }
@@ -776,16 +777,17 @@ final class RecordingController {
         guard speakerSetupProgress == nil, !speakersReady else { return }
         speakerSetupFailure = nil
         speakerSetupProgress = "Downloading…"
-        Task {
+        speakerSetup = Task {
             do {
                 try await SpeakerSetup.fetch { line in
                     Task { @MainActor in self.speakerSetupProgress = "Downloading — \(line)" }
                 }
             } catch {
-                speakerSetupFailure = "\(error)"
+                if !Task.isCancelled { speakerSetupFailure = "\(error)" }
             }
             speakersReady = Readiness.speakersReady
             speakerSetupProgress = nil
+            speakerSetup = nil
         }
     }
 

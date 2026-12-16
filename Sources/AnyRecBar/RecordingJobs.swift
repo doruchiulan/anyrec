@@ -50,6 +50,11 @@ final class RecordingJobs {
             self.translation = translation
         }
 
+        /// The same recording with only its merge left: what a cancelled job still owes.
+        var mergeOnly: Request? {
+            capture.map { Request(capture: $0, merge: merge, engine: nil) }
+        }
+
         init(translating directory: URL, request: TranscriptTranslation.Request) {
             capture = nil
             plan = OutputPlan(directory: directory)
@@ -92,7 +97,7 @@ final class RecordingJobs {
 
     struct Item {
         let id: UUID
-        let request: Request
+        var request: Request
         var stage: Stage = .queued
         var message = "Waiting to process…"
         var result: Result?
@@ -135,20 +140,29 @@ final class RecordingJobs {
         enqueue(item.request)
     }
 
-    /// A translation stops between or during provider calls; the transcript before it stays.
+    /// Transcribing, reviewing, summarising and translating stop; a merge always finishes,
+    /// since it is what makes the recording one file.
     func canCancel(_ directory: URL) -> Bool {
-        guard let item = items[directory], item.isWorking, item.request.translation != nil else { return false }
-        return item.stage == .translating || item.request.capture == nil && item.request.engine == nil
+        guard let item = items[directory], item.isWorking else { return false }
+        return item.request.engine != nil || item.request.translation != nil
     }
 
     func cancel(_ directory: URL) {
-        guard canCancel(directory) else { return }
+        guard canCancel(directory), let item = items[directory] else { return }
         if let running, running.directory == directory {
             running.task.cancel()
-            return
+        } else if let mergeOnly = item.request.mergeOnly {
+            items[directory]?.request = mergeOnly
+        } else {
+            pending.removeAll { $0 == directory }
+            items[directory] = nil
         }
-        pending.removeAll { $0 == directory }
-        items[directory] = nil
+    }
+
+    var canCancelAny: Bool { items.keys.contains(where: canCancel) }
+
+    func cancelAll() {
+        items.keys.filter(canCancel).forEach(cancel)
     }
 
     func waitUntilIdle() async {
@@ -201,12 +215,12 @@ final class RecordingJobs {
         if (request.merge || request.engine != nil), let ffmpeg = Muxer.ffmpegPath() {
             _ = await Task.detached(priority: .utility) { MixPlan.decided(for: request.plan, using: ffmpeg) }.value
         }
-        async let merged = capture.merged(enabled: request.merge)
-        guard let engine = request.engine else { return Result(recording: await merged, transcript: nil) }
+        let merged = Task.detached(priority: .utility) { await capture.merged(enabled: request.merge) }
+        guard let engine = request.engine else { return Result(recording: await merged.value, transcript: nil) }
         progress(Update(stage: .transcribing, message: "Transcribing…"))
         let transcript = await transcribe(request, engine: engine, progress: progress)
         let translationFailure = await translateWritten(transcript, request, progress: progress)
-        return Result(recording: await merged, transcript: transcript, translationFailure: translationFailure)
+        return Result(recording: await merged.value, transcript: transcript, translationFailure: translationFailure)
     }
 
     nonisolated private static func translateWritten(

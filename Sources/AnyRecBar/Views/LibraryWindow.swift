@@ -104,6 +104,8 @@ struct LibraryView: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(progress)
+                    Button("Cancel") { controller.mediaImportTask?.cancel() }.controlSize(.small)
+                        .help("Stop importing. Files already imported stay in the library.")
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity)

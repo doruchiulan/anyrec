@@ -28,3 +28,23 @@ struct ShellCancellationTests {
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
 }
+
+@Suite("Cancelling a transcription pass")
+struct TranscriptPassCancellationTests {
+    @Test("A cancelled pass reports that it was cancelled, not that it failed, and writes nothing")
+    func cancelledOutcome() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("anyrec-pass-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pass = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await TranscriptPass.run(OutputPlan(directory: directory), engine: .parakeet)
+        }
+        let outcome = await pass.value
+        guard case .cancelled = outcome else {
+            Issue.record("expected .cancelled, got \(outcome)")
+            return
+        }
+        #expect(TranscriptStore.current(in: directory) == nil)
+    }
+}

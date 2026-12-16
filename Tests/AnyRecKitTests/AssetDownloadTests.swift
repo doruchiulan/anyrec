@@ -36,6 +36,22 @@ struct AssetDownloadTests {
         #expect(try String(contentsOf: installed, encoding: .utf8) == "model")
     }
 
+    @Test("a cancelled download stops with CancellationError and installs nothing")
+    func cancelled() async throws {
+        let (source, directory) = try scratch(contents: "model")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let asset = AssetDownload.Asset(
+            name: "model.bin", url: source,
+            sha256: "9372c470eeadd5ecd9c3c74c2b3cb633f8e2f2fad799250a0f70d652b6b825e4", bytes: 5)
+
+        let fetch = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await AssetDownload.fetch(asset, into: directory) { _ in }
+        }
+        await #expect(throws: CancellationError.self) { try await fetch.value }
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("model.bin").path))
+    }
+
     @Test("sizes a download the way the screen shows it")
     func describes() {
         #expect(AssetDownload.describe(885_098) == "885 KB")

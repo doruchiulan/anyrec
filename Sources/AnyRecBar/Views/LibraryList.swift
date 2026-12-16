@@ -69,6 +69,9 @@ struct LibraryList: View {
             Button("Share Files…") { controller.share(entry) }
         }
         TranscriptAction(controller: controller, entry: entry)
+        if controller.canCancelWork(on: entry.directory) {
+            Button("Cancel Processing") { controller.cancelWork(on: entry.directory) }
+        }
         if entry.transcript != nil, controller.activeSummaryProvider != nil {
             Button(entry.summary == nil ? "Summarize" : "Summarize Again") { controller.summarize(entry) }
         }
