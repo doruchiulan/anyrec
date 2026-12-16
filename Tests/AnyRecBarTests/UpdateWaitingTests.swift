@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct UpdateWaitingTests {
-    @Test("The installer acknowledges the click while transcription is running")
+    @Test("The installer acknowledges the click while transcription is running, and Stop Processing lets it install")
     func confirmsDeferredInstall() async throws {
         NSApplication.shared.finishLaunching()
         let work = AsyncStream<Void>.makeStream()
@@ -43,7 +43,9 @@ struct UpdateWaitingTests {
         updates.checkForUpdates()
         #expect(status.isVisible)
         #expect(installCount == 0)
-        work.continuation.finish()
+        let stop = try #require(labels.arrangedSubviews.last?.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(!labels.arrangedSubviews.last!.isHidden && stop.title == "Stop Processing")
+        #expect(NSApp.sendAction(try #require(stop.action), to: stop.target, from: stop))
         await jobs.waitUntilIdle()
         _ = try await eventually { installCount == 0 ? nil : installCount }
         #expect(installCount == 1)

@@ -30,7 +30,8 @@ public enum Shell {
     /// call simply waits.
     public static func run(
         _ executable: String, _ arguments: [String], input: String? = nil, directory: URL? = nil,
-        environment: [String: String] = [:], onOutput: ((String) -> Void)? = nil
+        environment: [String: String] = [:], onOutput: ((String) -> Void)? = nil,
+        started: (Process) -> Void = { _ in }
     ) throws -> Result {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("anyrec-\(UUID().uuidString)")
@@ -53,6 +54,7 @@ public enum Shell {
         }
 
         try process.run()
+        started(process)
         if let onOutput {
             follow(process, out, err, onOutput)
         } else {
@@ -64,6 +66,40 @@ public enum Shell {
             standardOutput: read(out),
             standardError: read(err)
         )
+    }
+
+    /// `run`, with the child sent SIGTERM when the calling task is cancelled.
+    public static func cancellableRun(
+        _ executable: String, _ arguments: [String], input: String? = nil, directory: URL? = nil
+    ) async throws -> Result {
+        let child = Child()
+        let result = try await withTaskCancellationHandler {
+            try run(executable, arguments, input: input, directory: directory, started: child.started)
+        } onCancel: {
+            child.stop()
+        }
+        try Task.checkCancellation()
+        return result
+    }
+
+    private final class Child: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var stopped = false
+
+        func started(_ process: Process) {
+            lock.withLock {
+                self.process = process
+                if stopped { process.terminate() }
+            }
+        }
+
+        func stop() {
+            lock.withLock {
+                stopped = true
+                if process?.isRunning == true { process?.terminate() }
+            }
+        }
     }
 
     /// Polls the two output files rather than draining pipes, for the same reason

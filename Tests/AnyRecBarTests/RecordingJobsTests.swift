@@ -81,6 +81,60 @@ struct RecordingJobsTests {
         #expect(finished && jobs.working.isEmpty)
     }
 
+    @Test("Cancel stops a running translation without an error and drops a queued one before it starts")
+    func cancelTranslation() async throws {
+        let request = TranscriptTranslation.Request(language: "English", provider: .codex)
+        let running = RecordingJobs.Request(translating: URL(fileURLWithPath: "/tmp/anyrec-cancel-\(UUID())"), request: request)
+        let queued = RecordingJobs.Request(translating: URL(fileURLWithPath: "/tmp/anyrec-queued-\(UUID())"), request: request)
+        let ran = Ran()
+        let jobs = RecordingJobs { request, progress in
+            await ran.add(request.directory)
+            progress(RecordingJobs.Update(stage: .translating, message: "Translating · 1 of 9…"))
+            try? await Task.sleep(for: .seconds(30))
+            return RecordingJobs.Result(translationFailure: Task.isCancelled ? nil : "Not cancelled")
+        }
+        jobs.enqueue(running)
+        jobs.enqueue(queued)
+        try await until { jobs.items[running.directory]?.stage == .translating }
+        #expect(jobs.canCancel(queued.directory))
+        jobs.cancel(queued.directory)
+        #expect(jobs.items[queued.directory] == nil)
+        jobs.cancel(running.directory)
+        await jobs.waitUntilIdle()
+        #expect(jobs.items[running.directory]?.stage == .finished)
+        #expect(jobs.items[running.directory]?.result?.translationFailure == nil)
+        #expect(await ran.directories == [running.directory])
+    }
+
+    @Test("Cancel stops a transcription, turns a queued recording into its merge alone, and Cancel All empties the queue")
+    func cancelTranscription() async throws {
+        let running = RecordingJobs.Request(transcribing: URL(fileURLWithPath: "/tmp/anyrec-run-\(UUID())"), engine: .whisper)
+        let recording = request("recorded", engine: .parakeet)
+        let imported = RecordingJobs.Request(transcribing: URL(fileURLWithPath: "/tmp/anyrec-imp-\(UUID())"), engine: .whisper)
+        let ran = Ran()
+        let jobs = RecordingJobs { request, progress in
+            await ran.add(request.directory, engine: request.engine)
+            guard request.engine != nil else { return RecordingJobs.Result() }
+            progress(RecordingJobs.Update(stage: .transcribing, message: "Transcribing…"))
+            try? await Task.sleep(for: .seconds(30))
+            return RecordingJobs.Result(transcript: Task.isCancelled ? .cancelled : .nothingHeard)
+        }
+        jobs.enqueue(running)
+        jobs.enqueue(recording)
+        jobs.enqueue(imported)
+        try await until { jobs.items[running.directory]?.stage == .transcribing }
+        #expect(jobs.canCancel(running.directory) && jobs.canCancelAny)
+        jobs.cancel(recording.directory)
+        #expect(jobs.items[recording.directory]?.request.engine == nil)
+        #expect(!jobs.canCancel(recording.directory))
+        jobs.cancelAll()
+        await jobs.waitUntilIdle()
+        if case .cancelled = jobs.items[running.directory]?.result?.transcript {} else { Issue.record("not cancelled") }
+        #expect(jobs.items[running.directory]?.result?.issue == nil)
+        #expect(jobs.items[imported.directory] == nil)
+        #expect(await ran.runs == [running.directory: .whisper, recording.directory: .none])
+    }
+
     private func request(_ name: String, engine: TranscriptionEngine) -> RecordingJobs.Request {
         let summary = RecordingSummary(
             plan: OutputPlan(directory: URL(fileURLWithPath: "/tmp/anyrec-jobs-\(UUID())/\(name)")),
@@ -138,6 +192,15 @@ struct RecordingJobsTests {
         let deadline = ContinuousClock.now + .seconds(5)
         while !predicate(), ContinuousClock.now < deadline { await Task.yield() }
         try #require(predicate())
+    }
+}
+
+private actor Ran {
+    private(set) var directories: [URL] = []
+    private(set) var runs: [URL: TranscriptionEngine?] = [:]
+    func add(_ directory: URL, engine: TranscriptionEngine? = nil) {
+        directories.append(directory)
+        runs[directory] = engine
     }
 }
 

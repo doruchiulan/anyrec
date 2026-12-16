@@ -54,7 +54,7 @@ struct RecordingInspector: View {
                 .padding(12)
                 if entry.shared == nil {
                     translationToolbar
-                    TranscriptTranslationStatus(item: controller.processing.items[entry.directory])
+                    TranscriptTranslationStatus(jobs: controller.processing, directory: entry.directory)
                 }
                 Divider()
             }

@@ -449,6 +449,8 @@ private struct RecordingPage: View {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text("Summarising…").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Button("Cancel") { controller.cancelWork(on: entry.directory) }.controlSize(.small)
+                        .help("Stop writing the summary.")
                 }
             } else if let summary {
                 structured(summary.named)

@@ -14,6 +14,14 @@ struct ProcessingStatusView: View {
                         ProgressView().controlSize(.small)
                         Text(compact ? heading : message)
                             .font(.callout).foregroundStyle(.secondary)
+                        if !compact {
+                            if controller.summarizing.contains(directory) {
+                                Button("Cancel") { controller.cancelWork(on: directory) }.controlSize(.small)
+                                    .help("Stop writing the summary.")
+                            } else {
+                                CancelProcessingButton(jobs: controller.processing, directory: directory)
+                            }
+                        }
                     }
                     .help(message)
                 } else {
@@ -28,14 +36,8 @@ struct ProcessingStatusView: View {
     }
 
     private var heading: String {
-        if controller.summarizing.contains(directory) { return "Writing summary…" }
-        switch controller.processing.items[directory]?.stage {
-        case .queued: return "Waiting to process…"
-        case .merging: return "Preparing recording…"
-        case .transcribing: return "Transcribing…"
-        case .translating: return "Translating transcript…"
-        case .finished, nil: return "Processing…"
-        }
+        Wording.processingHeading(summarizing: controller.summarizing.contains(directory),
+                                  stage: controller.processing.items[directory]?.stage)
     }
 }
 
