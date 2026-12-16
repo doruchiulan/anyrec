@@ -118,6 +118,12 @@ struct AnyRecCommands: Commands {
             Divider()
             Button("Summarize") { controller.selectedEntry.map(controller.summarize) }
                 .disabled(!canSummarize)
+            Divider()
+            Button("Cancel Processing") { controller.selectedEntry.map { controller.cancelWork(on: $0.directory) } }
+                .disabled(controller.selectedEntry.map { !controller.canCancelWork(on: $0.directory) } ?? true)
+            Button("Cancel All Processing") { controller.cancelAllWork() }
+                .disabled(!controller.canCancelAllWork)
+            Divider()
             Picker("Summarize With", selection: $controller.summaryProvider) {
                 ForEach(SummaryProvider.allCases, id: \.self) { provider in
                     Text(provider.name).tag(SummaryProvider?.some(provider))

@@ -16,7 +16,12 @@
 - The menu bar app owns Quit the same way: `applicationShouldTerminate` returns
   `.terminateLater` while a recording is running and replies only once the
   writers have finalised. Terminating outright is the same `ftyp`+`mdat` with no
-  `moov`, reached by ⌘Q instead of Ctrl-C.
+  `moov`, reached by ⌘Q instead of Ctrl-C. Background work holds a quit back too.
+  A quit that waits always opens the Quitting AnyRec window (`QuitWindow`). It lists
+  what is still running and offers Stop and Quit, which cancels everything a cancel
+  can stop, and Don't Quit, which leaves it all running. A quit that waits without
+  saying why looks like a hang. A recording is always saved and a merge always
+  finishes, whichever is chosen.
 - `RecordingController` is owned by the app delegate, never by a view, and so is
   `StatusItem`. The panel's `MenuPanel` is made afresh each time it opens and torn down
   when it closes, and a recording has to outlive that.
@@ -148,6 +153,14 @@
   transcript stays in view while the video plays. Settings is a toolbar of panes, reopened on
   the last one. Every command is in the menu bar — toolbar items, context-menu items
   and the helper's actions are copies of menu commands, never the only way in.
+- Background work can be stopped where its progress shows, and from Recording › Cancel
+  Processing (the selected recording) and Cancel All Processing (every recording's
+  transcription, review, summary and translation, and an import). A merge is never
+  cancelled: it makes the recording one file, so a queued recording keeps only its
+  merge. A cancelled job is not a failure and shows no error, and what it had already
+  published stays selected. Engine and speaker-model downloads have Cancel beside their
+  progress in Settings; a partial download is never installed. An accepted update that
+  is waiting for processing offers Stop Processing in its window.
 - The menu bar item can be switched off (Settings › General), because whether an
   item is in the menu bar is the person's call, and the system hides items when the
   menu bar is full. The switch sets the status item's `isVisible` live, and ⌘-dragging

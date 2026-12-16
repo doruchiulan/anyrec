@@ -41,11 +41,21 @@ public enum AssetDownload {
     ) async throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent(asset.name)
-        let arrived = try await withCheckedThrowingContinuation { continuation in
-            let observer = Observer(asset: asset, progress: progress, continuation: continuation)
-            let session = URLSession(
-                configuration: .default, delegate: observer, delegateQueue: nil)
-            session.downloadTask(with: asset.url).resume()
+        let observer = Observer(asset: asset, progress: progress)
+        let session = URLSession(configuration: .default, delegate: observer, delegateQueue: nil)
+        let task = session.downloadTask(with: asset.url)
+        let arrived: URL
+        do {
+            arrived = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    observer.attach(continuation)
+                    task.resume()
+                }
+            } onCancel: {
+                task.cancel()
+            }
+        } catch where Task.isCancelled {
+            throw CancellationError()
         }
 
         defer { try? FileManager.default.removeItem(at: arrived) }
@@ -88,13 +98,13 @@ private final class Observer: NSObject, URLSessionDownloadDelegate {
     private var continuation: CheckedContinuation<URL, Error>?
     private let lock = NSLock()
 
-    init(
-        asset: AssetDownload.Asset, progress: @escaping @Sendable (Int64) -> Void,
-        continuation: CheckedContinuation<URL, Error>
-    ) {
+    init(asset: AssetDownload.Asset, progress: @escaping @Sendable (Int64) -> Void) {
         self.asset = asset
         self.progress = progress
-        self.continuation = continuation
+    }
+
+    func attach(_ continuation: CheckedContinuation<URL, Error>) {
+        lock.withLock { self.continuation = continuation }
     }
 
     /// The temporary file is deleted the moment this returns, so it is moved aside

@@ -11,7 +11,7 @@ import Sparkle
 /// An update never interrupts a call: one found while recording, while a call is on or
 /// while background work runs is offered in the menu bar panel, not in a window over the
 /// call, and an accepted update relaunches only once nothing is being recorded or saved.
-/// Quitting already waits for both.
+/// Quitting already waits for both. The waiting window offers to stop the processing.
 @MainActor
 @Observable
 final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
@@ -78,6 +78,7 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
         pendingRelaunch = installHandler
         if let userDriver {
             let status = UpdateStatusWindow()
+            status.onStop = { [weak self] in self?.recording.cancelAllWork() }
             installStatus = status
             status.showWindow(nil)
             userDriver.showInstallingUpdate(withApplicationTerminated: false) { [weak status] in
@@ -90,9 +91,10 @@ final class Updates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate
 
     private func relaunchWhenIdle() {
         guard let relaunch = pendingRelaunch else { return }
-        let idle = withObservationTracking { !busy } onChange: { [weak self] in
+        let (idle, canStop) = withObservationTracking { (!busy, recording.canCancelAllWork) } onChange: { [weak self] in
             Task { @MainActor in self?.relaunchWhenIdle() }
         }
+        installStatus?.showStop(canStop)
         guard idle else { return }
         pendingRelaunch = nil
         installStatus?.showInstalling()

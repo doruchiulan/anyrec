@@ -10,6 +10,8 @@ public enum TranscriptOutcome: Sendable {
     /// than an `Error` so the outcome stays `Sendable` and the wording stays with
     /// whoever is showing it.
     case failed(reason: String, remedy: TranscriptionError.Remedy?)
+    /// Stopped on request. Whatever was published before the stop stays selected.
+    case cancelled
 }
 
 /// The optional pass over files that are already closed, and the one sequence every
@@ -43,6 +45,7 @@ public enum TranscriptPass {
                 try await LLMClient.complete(instructions: $0, text: $1, using: $2)
             }
         } catch {
+            if error is CancellationError || Task.isCancelled { return .cancelled }
             return .failed(reason: "\(error)", remedy: (error as? TranscriptionError)?.remedy)
         }
     }

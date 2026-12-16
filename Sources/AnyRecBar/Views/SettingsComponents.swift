@@ -24,6 +24,7 @@ struct SetupControl: View {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
                 Text(progress).foregroundStyle(.secondary).lineLimit(1)
+                Button("Cancel") { controller.cancelSetup() }.controlSize(.small)
             }
         } else {
             Button("Download (\(size))", action: start)

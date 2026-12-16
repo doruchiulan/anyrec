@@ -178,7 +178,7 @@ final class RecordingController {
     /// wrong with one. Held here, not in the detail view: a summary outlives the window.
     private(set) var summarizing: Set<URL> = []
     private(set) var summaryFailures: [URL: String] = [:]
-    private var summaryTasks: [URL: Task<Void, Never>] = [:]
+    private(set) var summaryTasks: [URL: Task<Void, Never>] = [:]
     /// The people anyrec has been told the names of, for the library's People list.
     private(set) var people: [VoiceLibrary.Person] = []
 
@@ -189,15 +189,18 @@ final class RecordingController {
     /// What the library window has open. Set by the panel's "Open in AnyRec" too.
     var selection: URL?
     private var ticker: Task<Void, Never>?
-    private var setup: Task<Void, Never>?
+    private(set) var setup: Task<Void, Never>?
+    private(set) var speakerSetup: Task<Void, Never>?
     private var askedForScreen = false
     private var askedForAccessibility = false
     private let picker = SystemPicker()
     private let calls = CallWatch()
     private var reminder: CallReminder?
     private var hotKey: HotKey?
-    private var quitting = false
-    var isQuitting: Bool { quitting }
+    /// Set from Quit until the app terminates or the person chooses Don't Quit.
+    var isQuitting = false
+    @ObservationIgnored var quitWait: Task<Void, Never>?
+    @ObservationIgnored var quitReply: (@MainActor (Bool) -> Void)?
     private var libraryRead = UUID()
     var showsMenuBarExtra = Preferences.menuBarExtra {
         didSet { Preferences.menuBarExtra = showsMenuBarExtra }
@@ -215,7 +218,7 @@ final class RecordingController {
     }
 
     var isSettingUp: Bool { setupTarget != nil }
-    var acceptsProcessing: Bool { !quitting }
+    var acceptsProcessing: Bool { !isQuitting }
     var mediaImportTask: Task<Void, Never>?
     var mediaImportProgress: String?
     var mediaImportError: String?
@@ -254,7 +257,7 @@ final class RecordingController {
     var advisory: Advisory? { readiness.advisory(for: configuration) }
 
     private(set) var completedSetup = Preferences.welcomed
-    var canStart: Bool { (phase == .idle || phase == .finished) && completedSetup && !quitting }
+    var canStart: Bool { (phase == .idle || phase == .finished) && completedSetup && !isQuitting }
 
     init(processing: RecordingJobs? = nil, completedSetup: Bool? = nil) {
         self.processing = processing ?? RecordingJobs()
@@ -420,7 +423,7 @@ final class RecordingController {
             do {
                 _ = try await SummaryPass.write(in: folder, request: SummaryRequest(provider: provider, language: language))
             } catch {
-                summaryFailures[folder] = "\(error)"
+                if !Task.isCancelled { summaryFailures[folder] = "\(error)" }
             }
             summarizing.remove(folder)
             summaryTasks[folder] = nil
@@ -751,7 +754,7 @@ final class RecordingController {
                         }
                     }
                 } catch {
-                    setupFailure = "\(error)"
+                    if !Task.isCancelled { setupFailure = "\(error)" }
                     break
                 }
             }
@@ -776,16 +779,17 @@ final class RecordingController {
         guard speakerSetupProgress == nil, !speakersReady else { return }
         speakerSetupFailure = nil
         speakerSetupProgress = "Downloading…"
-        Task {
+        speakerSetup = Task {
             do {
                 try await SpeakerSetup.fetch { line in
                     Task { @MainActor in self.speakerSetupProgress = "Downloading — \(line)" }
                 }
             } catch {
-                speakerSetupFailure = "\(error)"
+                if !Task.isCancelled { speakerSetupFailure = "\(error)" }
             }
             speakersReady = Readiness.speakersReady
             speakerSetupProgress = nil
+            speakerSetup = nil
         }
     }
 
@@ -963,34 +967,6 @@ final class RecordingController {
         note = nil
         phase = .idle
         offerCallReminder()
-    }
-
-    /// A quit mid-recording would leave three files with no moov atom, which nothing
-    /// can open. Terminating waits for the writers to finalise, exactly as the
-    /// terminal's signal handling does.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        /// Stopped, never waited for: a compression can take twenty minutes, and the next
-        /// launch picks it up again.
-        compressor.stop()
-        if quitting { return .terminateLater }
-        guard isRecording || phase == .starting || !working.isEmpty || mediaImportTask != nil else {
-            return .terminateNow
-        }
-        quitting = true
-        mediaImportTask?.cancel()
-        Task {
-            /// Quitting while the stream is still coming up would reply before there
-            /// is anything to stop, and the recording would start into a dying app.
-            while phase == .starting || phase == .stopping {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            await stop()
-            await mediaImportTask?.value
-            await processing.waitUntilIdle()
-            for task in summaryTasks.values { await task.value }
-            sender.reply(toApplicationShouldTerminate: true)
-        }
-        return .terminateLater
     }
 
     private func startTicking() {

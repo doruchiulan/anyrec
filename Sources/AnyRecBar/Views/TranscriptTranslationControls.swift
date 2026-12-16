@@ -78,19 +78,35 @@ private struct TranslateTranscriptForm: View {
 }
 
 struct TranscriptTranslationStatus: View {
-    let item: RecordingJobs.Item?
+    let jobs: RecordingJobs
+    let directory: URL
 
     var body: some View {
-        if let item, item.request.translation != nil {
+        if let item = jobs.items[directory], item.request.translation != nil {
             if item.isWorking, item.request.engine == nil || item.stage == .translating {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(item.message).font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    CancelProcessingButton(jobs: jobs, directory: directory)
                 }
                 .padding([.horizontal, .bottom], 12)
             } else if let failure = item.result?.translationFailure {
                 Notice(failure, level: .error).padding([.horizontal, .bottom], 12)
             }
+        }
+    }
+}
+
+struct CancelProcessingButton: View {
+    let jobs: RecordingJobs
+    let directory: URL
+
+    var body: some View {
+        if jobs.canCancel(directory) {
+            Button("Cancel") { jobs.cancel(directory) }
+                .controlSize(.small)
+                .help(Wording.cancelProcessingHelp(jobs.items[directory]))
         }
     }
 }

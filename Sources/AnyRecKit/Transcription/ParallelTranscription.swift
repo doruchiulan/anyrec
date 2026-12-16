@@ -48,6 +48,7 @@ extension TranscriptionService {
         }
         let prepared = try prepared(job, progress: progress)
         defer { try? FileManager.default.removeItem(at: prepared.scratch) }
+        try Task.checkCancellation()
         if engines.count > 1 { progress("Transcribing with " + engines.map(\.rawValue).joined(separator: ", ") + "…") }
         let results = await ParallelTranscription.collect(engines: engines, completed: { result, count in
             guard engines.count > 1 else { return }
@@ -71,6 +72,7 @@ extension TranscriptionService {
             ? await separate(primary, in: prepared.audio, useDiarization: job.diarize, progress: progress,
                              evidence: job.participants)
             : (primary.utterances, nil)
+        try Task.checkCancellation()
         let attributed = Transcript(utterances: lines, language: primary.language, engine: primary.engine,
                                    notes: primary.notes + failures.map { "Engine unavailable: \($0)" })
         return TranscriptionCandidates(primary: Transcribed(transcript: attributed, voices: voices),

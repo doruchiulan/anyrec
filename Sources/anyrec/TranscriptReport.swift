@@ -21,6 +21,8 @@ enum TranscriptReport {
             (files.map { "  Wrote \($0.path)" } + notes.map { "\n  \($0)" } + summaryLines(summary)).joined(separator: "\n")
         case .nothingHeard:
             "  Nothing was heard, so there is no transcript."
+        case .cancelled:
+            "  Transcription was cancelled. The recording is untouched."
         case .failed(let reason, let remedy):
             (["  No transcript: \(reason)"] + (remedy.map { [indented($0.advice)] } ?? [])
                 + ["  The recording is untouched — retry with `anyrec transcribe`."])

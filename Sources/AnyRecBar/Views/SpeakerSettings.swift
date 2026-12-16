@@ -60,6 +60,7 @@ struct SpeakerModelControl: View {
             HStack {
                 ProgressView().controlSize(.small)
                 Text(progress).foregroundStyle(.secondary)
+                Button("Cancel") { controller.cancelSpeakerSetup() }.controlSize(.small)
             }
         } else if controller.speakersReady {
             Status(text: "Ready", ready: true)

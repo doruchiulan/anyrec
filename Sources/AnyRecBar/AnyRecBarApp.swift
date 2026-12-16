@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Shown unless switched off in Settings › General — whether an extra is in the menu
     /// bar is the person's call, and the Dock menu reaches the same commands.
     private var statusItem: StatusItem?
+    private var quitWindow: QuitWindow?
 
     func applicationDidFinishLaunching(_: Notification) {
         /// Read first: the launch event is only current while this runs.
@@ -163,6 +164,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func stopRecording() { Task { await controller.stop() } }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        controller.applicationShouldTerminate(sender)
+        let waits = controller.requestQuit { [weak self] terminate in
+            self?.quitWindow?.close()
+            sender.reply(toApplicationShouldTerminate: terminate)
+        }
+        guard waits else { return .terminateNow }
+        let window = quitWindow ?? QuitWindow(controller: controller)
+        quitWindow = window
+        window.present()
+        return .terminateLater
     }
 }
