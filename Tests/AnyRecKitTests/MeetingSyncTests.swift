@@ -125,6 +125,30 @@ struct MeetingSyncTests {
         #expect(try Data(contentsOf: f.source.appending(path: "call.mp4")) == f.media)
     }
 
+    @Test("a video's mixed audio is shared beside it, and withdrawn when the owner's is gone")
+    func sharesMixedAudio() async throws {
+        let f = try Fixture()
+        defer { f.clean() }
+        let mixed = Data("mixed audio".utf8)
+        let audio = f.source.appending(path: "call.m4a")
+        try mixed.write(to: audio)
+        try await f.owner.sync(f.source, to: f.folder)
+        try await f.reader.setLocation(f.folder)
+
+        let item = try #require(try await f.reader.refresh().meetings.first)
+        #expect(!item.meeting.audioOnly && item.meeting.mediaName == "Recording.mp4")
+        #expect(item.meeting.files?["Recording.m4a"] == Int64(mixed.count))
+        #expect(try Data(contentsOf: item.directory.appending(path: "Recording.m4a")) == mixed)
+        #expect(try Data(contentsOf: item.directory.appending(path: "Recording.mp4")) == f.media)
+
+        try FileManager.default.removeItem(at: audio)
+        #expect(try await f.owner.refresh().failures.isEmpty)
+        let after = try #require(try await f.reader.refresh().meetings.first)
+        #expect(after.meeting.files?["Recording.m4a"] == nil)
+        #expect(!FileManager.default.fileExists(atPath: after.directory.appending(path: "Recording.m4a").path))
+        #expect(try Data(contentsOf: after.directory.appending(path: "Recording.mp4")) == f.media)
+    }
+
     @Test("a folder is named by the cloud that keeps it")
     func cloudProvider() {
         let home = URL(fileURLWithPath: "/Users/someone")

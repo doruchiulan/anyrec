@@ -132,12 +132,28 @@ struct RecordingMediaTests {
         #expect(RecordingMedia.playable(in: directory) == nil)
         try touch("screen.mov", in: directory)
         #expect(RecordingMedia.playable(in: directory)?.lastPathComponent == "screen.mov")
+        /// The mixed audio alone is never the merged file, even with the video gone.
+        try touch("Standup – Slack – 2026-11-03 10.08.m4a", in: directory)
         #expect(RecordingMedia.merged(in: directory) == nil)
+        #expect(RecordingMedia.mixedAudio(in: directory) == nil)
         try touch("call.mp4", in: directory)
         #expect(RecordingMedia.playable(in: directory)?.lastPathComponent == "call.mp4")
         try touch(named, in: directory)
         #expect(RecordingMedia.playable(in: directory)?.lastPathComponent == named)
         #expect(RecordingLibrary.entry(at: directory).media?.lastPathComponent == named)
+        #expect(RecordingMedia.mixedAudio(in: directory)?.lastPathComponent == "Standup – Slack – 2026-11-03 10.08.m4a")
+    }
+
+    @Test("an audio-only recording's merged .m4a has no mixed audio file of its own")
+    func audioOnlyHasNoMixedAudio() throws {
+        let directory = try folder()
+        defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        let named = "Standup – Slack – 2026-11-03 10.08.m4a"
+        try RecordingInfo(title: "Standup", bundleID: nil, width: 0, height: 0, fps: 0, audioOnly: true, mergedFile: named)
+            .write(to: directory)
+        try touch(named, in: directory)
+        #expect(RecordingMedia.playable(in: directory)?.lastPathComponent == named)
+        #expect(RecordingMedia.mixedAudio(in: directory) == nil)
     }
 
     @Test("the picture's master is screen.mov while it exists, then the merged file; none for audio only")

@@ -1,6 +1,7 @@
 import Foundation
 
-/// One of a recording's separate tracks as it is shared. The call's is the master as it is.
+/// One of a recording's audio files besides the merged recording, as it is shared. The call's
+/// track is the master as it is, and a merged video's mixed audio its own file as it is.
 /// The microphone's is rendered from its master with every stretch the call was not
 /// listening silenced, the same gate the mix uses: the master holds what was said to the
 /// room while muted. Where the mute was not followed (`MicrophoneLive.followedMute`) nothing
@@ -30,7 +31,15 @@ struct SharedTrack {
                 guard result.succeeded else { throw RecordingShare.Failure.failed("The microphone track could not be prepared.") }
             })
         }
+        if let mixed = RecordingMedia.mixedAudio(in: source), let stamp = try? SharedMeeting.stamp(mixed) {
+            tracks.append(SharedTrack(name: SharedMeeting.mixedAudio, stamp: stamp) { try fm.copyItem(at: mixed, to: $0) })
+        }
         return tracks
+    }
+
+    /// Every name one may be published under. Audio only, `Recording.m4a` is the recording itself.
+    static func names(audioOnly: Bool) -> [String] {
+        [SharedMeeting.callTrack, SharedMeeting.microphoneTrack] + (audioOnly ? [] : [SharedMeeting.mixedAudio])
     }
 
     static func arguments(microphone: URL, live: MicrophoneLive, output: URL) -> [String] {

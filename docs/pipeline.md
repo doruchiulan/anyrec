@@ -49,7 +49,8 @@ flowchart TD
    - **Merge** (`Muxer`): reads `mix.json`, copies the video from `screen.mov` (or, on a
      re-merge, from the merged file) and writes the merged file named from `recording.json`;
      once AVFoundation confirms every frame and the whole mix are there, it is moved into
-     place, its name recorded in `recording.json`, and `screen.mov` deleted.
+     place, its name recorded in `recording.json`, and `screen.mov` deleted. A video's
+     audio is then stream-copied into the `.m4a` of the same name beside it.
    - **Transcript** (`TranscriptPass`):
      1. *Prepare*: builds `mix.wav` (16 kHz mono, scratch) from the same plan; speech
         regions come from the mix's envelope worked out from the two track envelopes.

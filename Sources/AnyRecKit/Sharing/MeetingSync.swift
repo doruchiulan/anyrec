@@ -349,7 +349,7 @@ public actor MeetingSync {
         guard let media = RecordingMedia.merged(in: source) else { throw RecordingShare.Failure.nothingToShare }
         let layout = RecordingLayout(directory: source)
         let plan = OutputPlan(directory: source)
-        let files = TranscriptStore.layerFiles(in: source) + [media, layout.recordingInfo]
+        let files = TranscriptStore.layerFiles(in: source) + [media, layout.recordingInfo, RecordingMedia.mixedAudio(in: source)].compactMap { $0 }
             + [TranscriptStore.activeSummary(in: source)].compactMap { $0 }
             + [plan.systemAudio, plan.microphone, plan.microphoneLive]
             + [MixDecision.fileName, Thumbnail.fileName].map(layout.readURL)

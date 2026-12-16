@@ -77,6 +77,9 @@ How the microphone and system audio tracks are aligned, cleaned, levelled and me
   then the merged file is the video master. A re-merge (a retried job, a new mix
   decision, a changed `microphone-live.json`) copies the video from it, verifies against
   it, and replaces it atomically: there is always one verified file holding the picture.
+  Once the video is in place, its audio is stream-copied (never mixed again) into
+  `<merged name>.m4a` beside it, checked and moved in the same way; a failure there leaves
+  the merge as it is (`docs/recording-folder.md`).
   A failed merge, missing ffmpeg or `--no-mux` leaves `screen.mov` as it was. Older
   folders with `call.mp4` beside `screen.mov` keep both (`call.mp4` stays at the top
   level when a folder is migrated, `screen.mov` goes to `Tracks/`); one

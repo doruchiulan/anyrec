@@ -50,6 +50,22 @@ public enum RecordingMedia {
         video(in: directory, info: RecordingInfo.read(directory))
     }
 
+    /// The merged video's mixed audio on its own, when a merge wrote it. Never what plays:
+    /// an audio-only recording's merged file is an `.m4a` already, and has none.
+    public static func mixedAudio(in directory: URL, info: RecordingInfo?) -> URL? {
+        guard let file = merged(in: directory, info: info).flatMap(mixedAudio(beside:)) else { return nil }
+        return exists(file) ? file : nil
+    }
+
+    public static func mixedAudio(in directory: URL) -> URL? {
+        mixedAudio(in: directory, info: RecordingInfo.read(directory))
+    }
+
+    /// Its name is the merged video's with `.m4a`, so it follows that name instead of being kept.
+    static func mixedAudio(beside merged: URL) -> URL? {
+        merged.pathExtension.lowercased() == "mp4" ? merged.deletingPathExtension().appendingPathExtension("m4a") : nil
+    }
+
     // MARK: Naming
 
     /// The merged file's name for a recording folder: from its `recording.json` and the

@@ -9,6 +9,7 @@ What a recording folder holds, how an old folder migrates and what counts as cac
   ```
   <yyyy-MM-dd HH.mm> <title> – <App>/       e.g. 2026-11-18 15.29 Weekly sync – Slack
     <merged file>.mp4 | .m4a   (call.mp4 in older folders; .merge-*/.compress-* temporaries here too, beside what they replace)
+    <merged file>.m4a          beside a merged .mp4: its mixed audio alone (older folders have none)
     Transcript.md, Summary.md  (renderings of the CURRENT selection; no SRT, no per-generation Markdown)
     Tracks/   microphone.m4a, system-audio.m4a, screen.mov until a verified merge, microphone-clean.m4a (dead)
     Data/     recording.json, call-participants.json, microphone-live.json, transcription.json (the selection)
@@ -56,3 +57,13 @@ What a recording folder holds, how an old folder migrates and what counts as cac
   naming a file. A later merge keeps the stored name. A folder without `recording.json`
   has nowhere to keep one, so its merge is `call.mp4`. Slack's workspace segment stays in the name: nothing in
   the title marks which segment it is.
+- A merge with a picture also leaves the mixed audio alone beside the video, under the
+  video's name with `.m4a`, for an editor. The name is derived, never kept:
+  `RecordingMedia.mixedAudio` finds it only beside a merged `.mp4`, so it is never what
+  plays, never the picture, and an audio-only recording (whose merged file is the `.m4a`)
+  has none. It is a stream copy of the verified video's audio (`MixedAudioFile`), checked
+  to run as long and moved into place from a `.merge-*` temporary, after the video is in
+  place; it cannot fail the merge (`MuxOutcome.mixedAudio` says why it is missing). One
+  that could not be made is removed rather than left holding an earlier mix, and the one
+  beside a merged file the merge replaced goes with it. Compression copies the audio, so
+  the pair still match. Older folders are not given one.
