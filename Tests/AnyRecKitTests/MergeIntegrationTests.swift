@@ -76,6 +76,10 @@ struct MergeIntegrationTests {
         let facts = try await MediaFacts.read(first.output)
         #expect(facts.video.count == 1 && facts.video.first?.frames == Self.frames)
         #expect(facts.audio.count == 1 && abs((facts.audio.first ?? 0) - 3) < 0.25)
+        let audio = plan.directory.appendingPathComponent("Design review - Acme – Slack – 2026-11-03 10.08.m4a")
+        #expect(first.mixedAudio == .written(audio))
+        #expect(RecordingMedia.mixedAudio(in: plan.directory) == audio)
+        try await expectSameAudio(audio, as: first.output)
 
         /// Again, with only the merged file to take the picture from — a retried job, or a
         /// new mix decision.
@@ -86,8 +90,52 @@ struct MergeIntegrationTests {
         let again = try await MediaFacts.read(second.output)
         #expect(again.video.count == 1 && again.video.first?.frames == Self.frames)
         #expect(again.audio.count == 1)
+        #expect(second.mixedAudio == .written(audio))
+        try await expectSameAudio(audio, as: second.output)
         #expect(try leftovers(in: plan).isEmpty)
         #expect(RecordingLibrary.entry(at: plan.directory).tracks == 3)
+    }
+
+    /// One audio stream, no picture, and the same length as the merged file's audio.
+    private func expectSameAudio(_ audio: URL, as merged: URL) async throws {
+        let alone = try await MediaFacts.read(audio)
+        let inside = try #require(try await MediaFacts.read(merged).audio.first)
+        #expect(alone.video.isEmpty && alone.audio.count == 1)
+        #expect(abs((alone.audio.first ?? 0) - inside) < 0.03)
+    }
+
+    @Test("mixed audio that cannot be kept leaves the merged file as it is, and no earlier mix beside it")
+    func mixedAudioFailure() async throws {
+        let (plan, root) = try #require(try recording())
+        defer { try? FileManager.default.removeItem(at: root) }
+        let merged = try await merge(plan).output
+        let before = try Data(contentsOf: merged)
+        try #require(RecordingMedia.mixedAudio(in: plan.directory) != nil)
+
+        /// Checked against a length the merge does not have, the copy is refused.
+        let outcome = await MixedAudioFile.write(beside: merged, audio: 30, superseded: [], using: try #require(Muxer.ffmpegPath()))
+
+        guard case .failed(let reason) = outcome else { Issue.record("expected a refused copy, got \(String(describing: outcome))"); return }
+        #expect(reason.contains("30.00"))
+        #expect(RecordingMedia.mixedAudio(in: plan.directory) == nil)
+        #expect(try Data(contentsOf: merged) == before)
+        #expect(RecordingMedia.playable(in: plan.directory) == merged)
+        #expect(try leftovers(in: plan).isEmpty)
+    }
+
+    @Test("an audio-only merge is the one .m4a, with no second file beside it")
+    func audioOnlyHasNoSecondFile() async throws {
+        let (plan, root) = try #require(try recording())
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.removeItem(at: plan.screen)
+        try RecordingInfo(title: "Weekly sync", bundleID: nil, width: 0, height: 0, fps: 0, audioOnly: true).write(to: plan.directory)
+
+        let file = try await merge(plan)
+
+        #expect(file.mixedAudio == nil)
+        #expect(RecordingMedia.mixedAudio(in: plan.directory) == nil)
+        let top = try FileManager.default.contentsOfDirectory(atPath: plan.directory.path).filter { $0.hasSuffix(".m4a") }
+        #expect(top == [file.output.lastPathComponent])
     }
 
     @Test("a merge that fails leaves screen.mov and recording.json as they were")
@@ -114,12 +162,16 @@ struct MergeIntegrationTests {
         let legacy = plan.directory.appendingPathComponent("call.mp4")
         try #require(try ffmpeg(["-i", plan.screen.path, "-i", plan.systemAudio.path, "-map", "0:v", "-map", "1:a",
                                  "-c", "copy", legacy.path]))
+        let legacyAudio = plan.directory.appendingPathComponent("call.m4a")
+        try Data("earlier mix".utf8).write(to: legacyAudio)
 
         let file = try await merge(plan)
 
         #expect(file.output.lastPathComponent.hasSuffix("2026-11-03 10.08.mp4"))
         #expect(Set(file.replaced.map(\.lastPathComponent)) == ["screen.mov", "call.mp4"])
         #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        #expect(!FileManager.default.fileExists(atPath: legacyAudio.path))
+        #expect(file.mixedAudio == .written(file.output.deletingPathExtension().appendingPathExtension("m4a")))
         #expect(try await MediaFacts.read(file.output).video.first?.frames == Self.frames)
     }
 

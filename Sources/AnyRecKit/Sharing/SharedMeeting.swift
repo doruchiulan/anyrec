@@ -7,6 +7,7 @@ import Foundation
 /// ```
 /// Meeting <date> <title> <id>/
 ///   Recording.mp4 | .m4a     the merged recording
+///   Recording.m4a            beside Recording.mp4, its mixed audio alone, when the owner has one
 ///   Tracks/                  Call audio.m4a, and Microphone.m4a silenced where it was muted
 ///   Meeting.json             this
 ///   Sources.json             what each engine wrote, for View Sources
@@ -54,6 +55,7 @@ public struct SharedMeeting: Codable, Equatable, Sendable {
     static let previewName = "Preview.jpg"
     static let callTrack = "Tracks/Call audio.m4a"
     static let microphoneTrack = "Tracks/Microphone.m4a"
+    static let mixedAudio = "Recording.m4a"
     static let maximumDuration = 1e10
 
     /// Same contents, same bytes: keys in one order. In whatever order each launch hashed
@@ -140,7 +142,7 @@ public struct SharedMeeting: Codable, Equatable, Sendable {
     }
 
     /// Every path a meeting may publish. Nothing else in a manifest is followed.
-    static let known: Set<String> = ["Recording.mp4", "Recording.m4a", callTrack, microphoneTrack, sourcesName, previewName,
+    static let known: Set<String> = ["Recording.mp4", mixedAudio, callTrack, microphoneTrack, sourcesName, previewName,
                                      "Summary.md", "Transcript.md"]
 
     public static func sharerName(_ full: String = NSFullUserName()) -> String? {

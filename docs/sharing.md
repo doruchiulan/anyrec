@@ -52,7 +52,9 @@ Sync and shared meetings. The code is in `Sources/AnyRecKit/Sharing` and `Source
   nothing is ever written into the team folder by a viewer. Make a Copy is how a viewer edits.
   It says who shared it by the publisher's Mac account full name (`SharedMeeting.sharerName`),
   never the transcript's or the voice library's name for them, which differ between calls.
-  Published: the merged file, `Tracks/Call audio.m4a`, `Tracks/Microphone.m4a`, `Meeting.json`
+  Published: the merged file, beside a video its mixed audio alone as `Recording.m4a` when the
+  owner's recording has one (a name older readers already accept; a Make a Copy leaves it out),
+  `Tracks/Call audio.m4a`, `Tracks/Microphone.m4a`, `Meeting.json`
   (transcript, summary, waveform, duration, size, roster, the call track's offset, every
   file's size), `Sources.json` (selected and compared sources, without diagnostics),
   `Preview.jpg`, `Summary.md`, `Transcript.md`. Never voiceprints, the library, the polls,

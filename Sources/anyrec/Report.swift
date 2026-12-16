@@ -21,6 +21,7 @@ enum SummaryReport {
                 + (mux.replaced.contains { $0.lastPathComponent == "screen.mov" }
                     ? ["  screen.mov was checked frame for frame against it and removed; the video is in this file now."]
                     : [])
+                + mixedAudio(mux.mixedAudio)
                 + mux.notes.map { "  " + $0 })
                 .joined(separator: "\n\n")
         case .notRequested:
@@ -44,6 +45,14 @@ enum SummaryReport {
             """
         case .failed(let reason):
             "  The \(audioOnly ? "audio tracks are" : "three tracks are") intact, but the merge failed: \(reason)"
+        }
+    }
+
+    private static func mixedAudio(_ outcome: MuxOutcome.MixedAudio?) -> [String] {
+        switch outcome {
+        case .written(let file): ["  The same audio on its own:  \(file.path)"]
+        case .failed(let reason): ["  The merged file is complete, but its audio was not saved on its own: \(reason)"]
+        case nil: []
         }
     }
 }

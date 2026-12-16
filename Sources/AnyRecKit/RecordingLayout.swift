@@ -4,7 +4,7 @@ import Foundation
 ///
 /// ```
 /// <Recording folder>/
-///   <merged file>.mp4 | .m4a, Transcript.md, Summary.md
+///   <merged file>.mp4 | .m4a, <merged file>.m4a beside an .mp4, Transcript.md, Summary.md
 ///   Tracks/   microphone.m4a, system-audio.m4a, screen.mov
 ///   Data/     recording.json, call-participants.json, microphone-live.json, transcription.json
 ///   Data/Transcripts/   transcript-*, speakers-*, wording-*, summary-* (and older generations)

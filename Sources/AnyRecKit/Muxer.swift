@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MuxError: Error, LocalizedError, CustomStringConvertible {
+public enum MuxError: Error, LocalizedError, CustomStringConvertible, Sendable {
     case ffmpegNotFound
     case nothingToMerge
     case failed(status: Int32, log: String)
@@ -9,6 +9,8 @@ public enum MuxError: Error, LocalizedError, CustomStringConvertible {
     /// ffmpeg finished, but its file does not hold what it was made from. Nothing was
     /// replaced or deleted.
     case unverified(String)
+    /// The mixed audio copied out of a verified merge is not what the merge holds.
+    case unverifiedAudio(String)
 
     public var description: String {
         switch self {
@@ -17,6 +19,7 @@ public enum MuxError: Error, LocalizedError, CustomStringConvertible {
         case .failed(let status, let log): "ffmpeg exited with \(status):\n\(log)"
         case .unreadable(let url, let reason): "\(url.lastPathComponent) could not be read: \(reason)"
         case .unverified(let reason): "The merged file was not kept: \(reason). The recording is unchanged."
+        case .unverifiedAudio(let reason): "The mixed audio file was not kept: \(reason)."
         }
     }
 
@@ -30,11 +33,20 @@ public struct MuxOutcome: Sendable {
     /// Files the verified merge replaced and deleted: `screen.mov`, and an earlier merged
     /// file under another name.
     public let replaced: [URL]
+    /// The mixed audio on its own beside a merged video. Nil for audio only, or a merge with no audio.
+    public let mixedAudio: MixedAudio?
 
-    public init(output: URL, notes: [String], replaced: [URL] = []) {
+    public enum MixedAudio: Sendable, Equatable {
+        case written(URL)
+        /// Not kept, with the reason. The merged file is complete either way.
+        case failed(String)
+    }
+
+    public init(output: URL, notes: [String], replaced: [URL] = [], mixedAudio: MixedAudio? = nil) {
         self.output = output
         self.notes = notes
         self.replaced = replaced
+        self.mixedAudio = mixedAudio
     }
 }
 
@@ -121,7 +133,8 @@ public enum Muxer {
     /// every frame of the picture and the whole mix, then moves it into place, records its
     /// name in `recording.json`, and only then deletes what it replaces — `screen.mov`, or
     /// an older merged file. A failure anywhere before that leaves the folder as it was;
-    /// an interruption leaves at worst a stray temporary file.
+    /// an interruption leaves at worst a stray temporary file. A merged video then gets
+    /// its mixed audio as a file of its own, which cannot fail the merge.
     @discardableResult
     public static func mux(_ plan: OutputPlan) async throws -> MuxOutcome {
         guard let ffmpeg = ffmpegPath() else { throw MuxError.ffmpegNotFound }
@@ -138,7 +151,11 @@ public enum Muxer {
             throw MuxError.unverified(problem)
         }
         let replaced = try publish(temporary, as: job, in: plan)
-        return MuxOutcome(output: job.output, notes: mix.notes, replaced: replaced)
+        var mixedAudio: MuxOutcome.MixedAudio?
+        if job.video != nil, let length = result.audio.first {
+            mixedAudio = await MixedAudioFile.write(beside: job.output, audio: length, superseded: replaced, using: ffmpeg)
+        }
+        return MuxOutcome(output: job.output, notes: mix.notes, replaced: replaced, mixedAudio: mixedAudio)
     }
 
     /// The verified file goes into place first, its name into `recording.json` second, and
@@ -170,7 +187,7 @@ public enum Muxer {
         return superseded.filter { (try? manager.removeItem(at: $0)) != nil }
     }
 
-    private static func run(_ ffmpeg: String, _ args: [String]) throws {
+    static func run(_ ffmpeg: String, _ args: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ffmpeg)
         process.arguments = args
@@ -189,7 +206,7 @@ public enum Muxer {
         }
     }
 
-    private static func read(_ url: URL) async throws -> MediaFacts {
+    static func read(_ url: URL) async throws -> MediaFacts {
         do { return try await MediaFacts.read(url) }
         catch { throw MuxError.unreadable(url, error.localizedDescription) }
     }

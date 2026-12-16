@@ -155,7 +155,7 @@ public struct MeetingPublication: Codable, Equatable, Sendable {
             }
         }
         /// A track that may no longer be shared, or is gone from the recording.
-        for name in [SharedMeeting.callTrack, SharedMeeting.microphoneTrack] where sizes[name] == nil {
+        for name in SharedTrack.names(audioOnly: next.audioOnly) where sizes[name] == nil {
             try SharedFiles.write(nil, to: target.appendingPathComponent(name))
         }
         let still = RecordingLayout(directory: source).readURL(Thumbnail.fileName)
