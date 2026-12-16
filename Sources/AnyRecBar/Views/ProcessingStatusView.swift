@@ -36,14 +36,8 @@ struct ProcessingStatusView: View {
     }
 
     private var heading: String {
-        if controller.summarizing.contains(directory) { return "Writing summary…" }
-        switch controller.processing.items[directory]?.stage {
-        case .queued: return "Waiting to process…"
-        case .merging: return "Preparing recording…"
-        case .transcribing: return "Transcribing…"
-        case .translating: return "Translating transcript…"
-        case .finished, nil: return "Processing…"
-        }
+        Wording.processingHeading(summarizing: controller.summarizing.contains(directory),
+                                  stage: controller.processing.items[directory]?.stage)
     }
 }
 

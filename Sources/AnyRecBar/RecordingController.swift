@@ -197,8 +197,10 @@ final class RecordingController {
     private let calls = CallWatch()
     private var reminder: CallReminder?
     private var hotKey: HotKey?
-    private var quitting = false
-    var isQuitting: Bool { quitting }
+    /// Set from Quit until the app terminates or the person chooses Don't Quit.
+    var isQuitting = false
+    @ObservationIgnored var quitWait: Task<Void, Never>?
+    @ObservationIgnored var quitReply: (@MainActor (Bool) -> Void)?
     private var libraryRead = UUID()
     var showsMenuBarExtra = Preferences.menuBarExtra {
         didSet { Preferences.menuBarExtra = showsMenuBarExtra }
@@ -216,7 +218,7 @@ final class RecordingController {
     }
 
     var isSettingUp: Bool { setupTarget != nil }
-    var acceptsProcessing: Bool { !quitting }
+    var acceptsProcessing: Bool { !isQuitting }
     var mediaImportTask: Task<Void, Never>?
     var mediaImportProgress: String?
     var mediaImportError: String?
@@ -255,7 +257,7 @@ final class RecordingController {
     var advisory: Advisory? { readiness.advisory(for: configuration) }
 
     private(set) var completedSetup = Preferences.welcomed
-    var canStart: Bool { (phase == .idle || phase == .finished) && completedSetup && !quitting }
+    var canStart: Bool { (phase == .idle || phase == .finished) && completedSetup && !isQuitting }
 
     init(processing: RecordingJobs? = nil, completedSetup: Bool? = nil) {
         self.processing = processing ?? RecordingJobs()
@@ -965,34 +967,6 @@ final class RecordingController {
         note = nil
         phase = .idle
         offerCallReminder()
-    }
-
-    /// A quit mid-recording would leave three files with no moov atom, which nothing
-    /// can open. Terminating waits for the writers to finalise, exactly as the
-    /// terminal's signal handling does.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        /// Stopped, never waited for: a compression can take twenty minutes, and the next
-        /// launch picks it up again.
-        compressor.stop()
-        if quitting { return .terminateLater }
-        guard isRecording || phase == .starting || !working.isEmpty || mediaImportTask != nil else {
-            return .terminateNow
-        }
-        quitting = true
-        mediaImportTask?.cancel()
-        Task {
-            /// Quitting while the stream is still coming up would reply before there
-            /// is anything to stop, and the recording would start into a dying app.
-            while phase == .starting || phase == .stopping {
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            await stop()
-            await mediaImportTask?.value
-            await processing.waitUntilIdle()
-            for task in summaryTasks.values { await task.value }
-            sender.reply(toApplicationShouldTerminate: true)
-        }
-        return .terminateLater
     }
 
     private func startTicking() {
