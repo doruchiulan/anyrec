@@ -111,6 +111,9 @@ names voices. [TranscriptStore](../Sources/AnyRecKit/Transcription/TranscriptSto
 and [TranscriptLayers](../Sources/AnyRecKit/Transcription/TranscriptLayers.swift) keep
 and render the layers. [SummaryPass](../Sources/AnyRecKit/Session/SummaryPass.swift)
 writes the summary.
+[TranscriptTranslation](../Sources/AnyRecKit/Transcription/TranscriptTranslation.swift)
+translates the current transcript batch by batch; Cancel beside its progress stops the
+provider mid-batch and keeps no partial translation.
 
 ## Rules to keep
 

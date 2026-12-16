@@ -81,6 +81,47 @@ struct RecordingJobsTests {
         #expect(finished && jobs.working.isEmpty)
     }
 
+    @Test("Cancel stops a running translation without an error and drops a queued one before it starts")
+    func cancelTranslation() async throws {
+        let request = TranscriptTranslation.Request(language: "English", provider: .codex)
+        let running = RecordingJobs.Request(translating: URL(fileURLWithPath: "/tmp/anyrec-cancel-\(UUID())"), request: request)
+        let queued = RecordingJobs.Request(translating: URL(fileURLWithPath: "/tmp/anyrec-queued-\(UUID())"), request: request)
+        let ran = Ran()
+        let jobs = RecordingJobs { request, progress in
+            await ran.add(request.directory)
+            progress(RecordingJobs.Update(stage: .translating, message: "Translating · 1 of 9…"))
+            try? await Task.sleep(for: .seconds(30))
+            return RecordingJobs.Result(translationFailure: Task.isCancelled ? nil : "Not cancelled")
+        }
+        jobs.enqueue(running)
+        jobs.enqueue(queued)
+        try await until { jobs.items[running.directory]?.stage == .translating }
+        #expect(jobs.canCancel(queued.directory))
+        jobs.cancel(queued.directory)
+        #expect(jobs.items[queued.directory] == nil)
+        jobs.cancel(running.directory)
+        await jobs.waitUntilIdle()
+        #expect(jobs.items[running.directory]?.stage == .finished)
+        #expect(jobs.items[running.directory]?.result?.translationFailure == nil)
+        #expect(await ran.directories == [running.directory])
+    }
+
+    @Test("Cancel leaves a transcription alone until it reaches its translation")
+    func transcriptionNotCancellable() async throws {
+        let worker = HeldWorker()
+        let jobs = RecordingJobs { request, progress in await worker.run(request, progress: progress) }
+        let request = RecordingJobs.Request(
+            transcribing: URL(fileURLWithPath: "/tmp/anyrec-keep-\(UUID())"), engine: .whisper,
+            translation: .init(language: "English", provider: .codex))
+        jobs.enqueue(request)
+        try await until { jobs.items[request.directory]?.stage == .transcribing }
+        #expect(!jobs.canCancel(request.directory))
+        jobs.cancel(request.directory)
+        await worker.release(request.directory)
+        await jobs.waitUntilIdle()
+        #expect(jobs.items[request.directory]?.result?.transcript != nil)
+    }
+
     private func request(_ name: String, engine: TranscriptionEngine) -> RecordingJobs.Request {
         let summary = RecordingSummary(
             plan: OutputPlan(directory: URL(fileURLWithPath: "/tmp/anyrec-jobs-\(UUID())/\(name)")),
@@ -139,6 +180,11 @@ struct RecordingJobsTests {
         while !predicate(), ContinuousClock.now < deadline { await Task.yield() }
         try #require(predicate())
     }
+}
+
+private actor Ran {
+    private(set) var directories: [URL] = []
+    func add(_ directory: URL) { directories.append(directory) }
 }
 
 private actor HeldWorker {

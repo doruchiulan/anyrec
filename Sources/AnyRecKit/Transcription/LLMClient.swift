@@ -5,24 +5,24 @@ enum LLMClient {
         try Task.checkCancellation()
         switch provider {
         case .claude:
-            return try run(provider, ["-p", instructions, "--tools", "", "--strict-mcp-config"], input: text)
+            return try await run(provider, ["-p", instructions, "--tools", "", "--strict-mcp-config"], input: text)
         case .gemini:
-            return try run(provider, ["-p", instructions], input: text)
+            return try await run(provider, ["-p", instructions], input: text)
         case .codex:
-            return try runCodex(instructions + "\n\n" + text)
+            return try await runCodex(instructions + "\n\n" + text)
         case .openai:
             return try await askOpenAI(instructions, text)
         }
     }
 
     // Project instructions must not become context for a recording.
-    private static func run(_ provider: SummaryProvider, _ arguments: [String], input: String) throws -> String {
+    private static func run(_ provider: SummaryProvider, _ arguments: [String], input: String) async throws -> String {
         guard let path = provider.path else {
             throw TranscriptionError.engineFailed(
                 engine: provider.rawValue, log: "\(provider.name) is not installed.")
         }
-        return try inScratch { scratch in
-            let result = try Shell.run(path, arguments, input: input, directory: scratch)
+        return try await inScratch { scratch in
+            let result = try await Shell.cancellableRun(path, arguments, input: input, directory: scratch)
             guard result.succeeded else {
                 throw TranscriptionError.engineFailed(
                     engine: provider.rawValue, log: String(result.combined.suffix(2_000)))
@@ -32,13 +32,13 @@ enum LLMClient {
     }
 
     // Codex's final answer excludes its progress output.
-    private static func runCodex(_ prompt: String) throws -> String {
+    private static func runCodex(_ prompt: String) async throws -> String {
         guard let path = SummaryProvider.codex.path else {
             throw TranscriptionError.engineFailed(engine: "codex", log: "Codex is not installed.")
         }
-        return try inScratch { scratch in
+        return try await inScratch { scratch in
             let answer = scratch.appendingPathComponent("answer.txt")
-            let result = try Shell.run(
+            let result = try await Shell.cancellableRun(
                 path,
                 ["exec", "--skip-git-repo-check", "-s", "read-only", "-o", answer.path, "-"],
                 input: prompt, directory: scratch)
@@ -77,11 +77,11 @@ enum LLMClient {
         return (choice?["message"] as? [String: Any])?["content"] as? String ?? ""
     }
 
-    private static func inScratch<T>(_ body: (URL) throws -> T) throws -> T {
+    private static func inScratch<T>(_ body: (URL) async throws -> T) async throws -> T {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("anyrec-summary-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
-        return try body(scratch)
+        return try await body(scratch)
     }
 }

@@ -105,6 +105,7 @@ final class RecordingJobs {
     @ObservationIgnored var onCompletion: ((Request, Result) async -> Void)?
     @ObservationIgnored private var pending: [URL] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
+    @ObservationIgnored private var running: (directory: URL, task: Task<Result, Never>)?
     @ObservationIgnored private let operation: Operation
 
     init(operation: @escaping Operation = { request, progress in
@@ -134,6 +135,22 @@ final class RecordingJobs {
         enqueue(item.request)
     }
 
+    /// A translation stops between or during provider calls; the transcript before it stays.
+    func canCancel(_ directory: URL) -> Bool {
+        guard let item = items[directory], item.isWorking, item.request.translation != nil else { return false }
+        return item.stage == .translating || item.request.capture == nil && item.request.engine == nil
+    }
+
+    func cancel(_ directory: URL) {
+        guard canCancel(directory) else { return }
+        if let running, running.directory == directory {
+            running.task.cancel()
+            return
+        }
+        pending.removeAll { $0 == directory }
+        items[directory] = nil
+    }
+
     func waitUntilIdle() async {
         while let worker { await worker.value }
     }
@@ -148,9 +165,10 @@ final class RecordingJobs {
                     self?.update(update, directory: directory, id: item.id)
                 }
             }
-            let result = await Task.detached(priority: .utility) {
-                await operation(item.request, report)
-            }.value
+            let task = Task.detached(priority: .utility) { await operation(item.request, report) }
+            running = (directory, task)
+            let result = await task.value
+            running = nil
             items[directory]?.result = result
             items[directory]?.stage = .finished
             await onCompletion?(item.request, result)
@@ -206,6 +224,8 @@ final class RecordingJobs {
             _ = try await TranscriptTranslation.write(in: request.directory, request: translation) {
                 progress(Update(stage: .translating, message: $0))
             }
+            return nil
+        } catch is CancellationError {
             return nil
         } catch {
             return error.localizedDescription
