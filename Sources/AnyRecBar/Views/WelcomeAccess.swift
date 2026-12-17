@@ -11,7 +11,8 @@ final class WelcomeAccess {
     var accessibility = Permissions.accessibilityGranted()
     var notifications = false
 
-    var allGranted: Bool { screen && microphone && accessibility && notifications }
+    /// Recording needs only these two; the others add mute tracking and call notifications.
+    var requiredGranted: Bool { Item.allCases.filter(\.isRequired).allSatisfy(granted) }
 
     func refresh() async {
         screen = Permissions.screenRecordingGranted()
@@ -58,6 +59,7 @@ final class WelcomeAccess {
         case notifications = "Notifications"
 
         var id: Self { self }
+        var isRequired: Bool { self == .screen || self == .microphone }
         var symbol: String {
             switch self {
             case .screen: "macwindow"
@@ -68,10 +70,10 @@ final class WelcomeAccess {
         }
         var detail: String {
             switch self {
-            case .screen: "Record the window or display you choose."
+            case .screen: "Hear the call and record the window or display you choose. macOS asks for this even for audio-only recordings."
             case .microphone: "Include your voice in the recording."
-            case .accessibility: "Track your microphone’s mute status so your voice is only included while you’re unmuted in the call."
-            case .notifications: "Get a reminder to record when a call starts."
+            case .accessibility: "Optional. Follows your mute button in Slack or Teams, so what you say while muted stays out of the transcript."
+            case .notifications: "Optional. Offers to record calls AnyRec can’t show a reminder over, and lets you stop an automatic recording."
             }
         }
     }

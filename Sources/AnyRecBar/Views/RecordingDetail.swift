@@ -257,7 +257,7 @@ private struct RecordingPage: View {
 
     @ToolbarContentBuilder private var actions: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
-            NewRecordingButton(controller: controller) {
+            RecordingToggleButton(controller: controller) {
                 Label("New Recording", systemImage: "record.circle")
             }
         }

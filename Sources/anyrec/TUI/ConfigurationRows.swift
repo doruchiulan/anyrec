@@ -70,7 +70,7 @@ extension RecordingConfiguration {
 func phrase(_ advisory: Advisory, video: Bool = true) -> String {
     switch advisory {
     case .parakeetNotSetUp:
-        "No engine is set up yet — pick Parakeet on Transcript and ⏎ downloads it (\(ParakeetSetup.downloadSize))."
+        "No engine is set up yet — pick Parakeet on Transcript and ⏎ downloads it (\(ParakeetSetup.pendingSize))."
     case .whisperNotSetUp:
         "whisper is not set up yet — ⏎ on Transcript installs it for you."
     case .openAIKeyMissing:

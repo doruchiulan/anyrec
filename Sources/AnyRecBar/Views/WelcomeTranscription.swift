@@ -6,21 +6,23 @@ struct WelcomeTranscription: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            WelcomeCard(symbol: "waveform", title: "Parakeet", detail: "Start here for calls in its 25 supported languages.", engine: .parakeet) {
-                download(.parakeet, size: ParakeetSetup.downloadSize) { controller.installParakeet() }
+            WelcomeCard(symbol: "waveform", title: "Parakeet",
+                        detail: "Recommended. Fast and accurate for calls in its 25 languages.", engine: .parakeet) {
+                download(.parakeet, size: ParakeetSetup.pendingSize) { controller.installParakeet() }
             }
-            WelcomeCard(symbol: "globe", title: "Whisper", detail: "Choose for more languages, or to compare results.", engine: .whisper) {
-                download(.whisper, size: AssetDownload.describe(
-                    WhisperSetup.pending().reduce(Int64(0)) { $0 + $1.bytes })) {
-                    controller.installWhisper()
-                }
+            WelcomeCard(symbol: "globe", title: "Whisper",
+                        detail: "Optional. For more languages, or a second transcript for review to compare.", engine: .whisper) {
+                download(.whisper, size: WhisperSetup.pendingSize) { controller.installWhisper() }
             }
             WelcomeCard(symbol: "person.wave.2", title: "Speaker recognition",
-                        detail: "Tell voices apart and recognise people you've named. On this Mac.") {
-                SpeakerModelControl(controller: controller)
+                        detail: "Puts names in the transcript instead of Speaker A and B. Import a colleague’s voices file to recognise the people they named.") {
+                VStack(alignment: .trailing, spacing: 8) {
+                    SpeakerModelControl(controller: controller)
+                    Button("Import Voices…") { controller.importVoicesPanel() }
+                }
             }
             if let failure = controller.speakerSetupFailure { Notice(failure, level: .error) }
-            if !controller.ffmpegReady {
+            if offersRecordingTools {
                 WelcomeCard(symbol: "film.stack", title: "Recording tools", detail: "Combine video and audio into one playable file.") {
                     SetupControl(controller: controller, target: .ffmpeg, size: FFmpegSetup.downloadSize) {
                         controller.installFFmpeg()
@@ -31,6 +33,11 @@ struct WelcomeTranscription: View {
             Text(footer).font(.callout).foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
         }
+    }
+
+    /// Parakeet's download brings ffmpeg, so the card is only for a Mac that has the engine without it.
+    private var offersRecordingTools: Bool {
+        !controller.ffmpegReady && controller.readiness.of(.parakeet).isReady && controller.setupTarget != .parakeet
     }
 
     @ViewBuilder private func download(
@@ -44,8 +51,9 @@ struct WelcomeTranscription: View {
     }
 
     private var footer: String {
-        controller.readiness.of(.apple).isReady
-            ? "Apple transcription is already available. You can download another engine now or later in Settings."
-            : "You can also set up transcription later in Settings."
+        let later = "You can download another engine now or later in Settings."
+        return controller.readiness.of(.apple).isReady
+            ? "Apple transcription is already available for English calls. \(later)"
+            : later
     }
 }

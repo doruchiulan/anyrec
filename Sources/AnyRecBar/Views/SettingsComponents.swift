@@ -29,6 +29,7 @@ struct SetupControl: View {
         } else {
             Button("Download (\(size))", action: start)
                 .disabled(controller.isSettingUp)
+                .help(controller.isSettingUp ? "Available when the current download finishes" : "")
         }
     }
 }

@@ -39,7 +39,7 @@ struct WelcomeSheet: View {
     private var footer: some View {
         HStack(spacing: 12) {
             if step == .permissions {
-                Text(permissionsReady ? "All permissions are ready." : "Grant all permissions and restart if prompted.")
+                Text(permissionsReady ? "Ready to record." : "Allow Screen Recording and Microphone to continue.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
@@ -68,6 +68,7 @@ struct WelcomeSheet: View {
         switch step {
         case .permissions: WelcomePermissions(controller: controller, access: access)
         case .transcription: WelcomeTranscription(controller: controller)
+        case .afterCall: WelcomeAfterCall(controller: controller)
         }
     }
 
@@ -75,7 +76,7 @@ struct WelcomeSheet: View {
         Step.allCases.firstIndex(of: step).flatMap { $0 > 0 ? Step.allCases[$0 - 1] : nil }
     }
 
-    private var permissionsReady: Bool { access.allGranted && controller.screenGrantedAtLaunch }
+    private var permissionsReady: Bool { access.requiredGranted && controller.screenGrantedAtLaunch }
 
     private var next: Step? {
         Step.allCases.firstIndex(of: step).flatMap {

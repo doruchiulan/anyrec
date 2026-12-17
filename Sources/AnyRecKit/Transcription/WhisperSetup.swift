@@ -76,6 +76,8 @@ public enum WhisperSetup {
         steps.reduce(0) { $0 + $1.bytes }
     }
 
+    public static var pendingSize: String { AssetDownload.describe(downloadSize(of: pending())) }
+
     /// `progress` is called with a line worth showing, often.
     public static func perform(
         _ step: Step, progress: @escaping @Sendable (String) -> Void

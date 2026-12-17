@@ -35,7 +35,7 @@ enum Wording {
         let ready = readiness.of(engine).isReady
         switch engine {
         case .auto: return "Automatic"
-        case .parakeet: return ready ? "Parakeet (on device)" : "Parakeet (downloads \(ParakeetSetup.downloadSize))"
+        case .parakeet: return ready ? "Parakeet (on device)" : "Parakeet (downloads \(ParakeetSetup.pendingSize))"
         case .apple: return ready ? "Apple (on device, English only)" : "Apple (needs macOS 26)"
         case .whisper: return ready ? "Whisper (on device)" : "Whisper (not installed)"
         case .openai: return ready ? "OpenAI (uploads audio)" : "OpenAI (no API key)"
@@ -652,7 +652,7 @@ enum Wording {
     static func advisory(_ advisory: Advisory) -> String {
         switch advisory {
         case .parakeetNotSetUp:
-            "No engine is set up yet. Choose Parakeet to download it (\(ParakeetSetup.downloadSize))."
+            "No engine is set up yet. Choose Parakeet to download it (\(ParakeetSetup.pendingSize))."
         case .whisperNotSetUp:
             "whisper is not set up yet. Install it in Settings › Transcription."
         case .openAIKeyMissing:
