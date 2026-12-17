@@ -1,7 +1,7 @@
 # Reference copy of github.com/doruchiulan/homebrew-tap/Casks/anyrec-app.rb.
 cask "anyrec-app" do
-  version "0.14.1"
-  sha256 "2bd822fdd7e132d73d6f524a69d70d5b0ee78238e9e2644d130a7e1d369faa8d"
+  version "0.15.0"
+  sha256 "c51f70be94d1ab66bf2212f0cdd8b7826c0f69335106711ecbfaba210ff51d28"
 
   url "https://github.com/doruchiulan/anyrec/releases/download/v#{version}/AnyRec-#{version}.dmg"
   name "AnyRec"
