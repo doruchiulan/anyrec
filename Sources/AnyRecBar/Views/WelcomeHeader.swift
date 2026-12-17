@@ -21,7 +21,7 @@ struct WelcomeHeader: View {
                         .background(item == step ? Color.teal.opacity(0.12) : .clear, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .disabled(item == .transcription && !permissionsReady)
+                    .disabled(item != .permissions && !permissionsReady)
                     .accessibilityValue(item == step ? "Current step" : "")
                 }
             }

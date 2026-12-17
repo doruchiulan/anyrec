@@ -165,7 +165,8 @@
   item is in the menu bar is the person's call, and the system hides items when the
   menu bar is full. The switch sets the status item's `isVisible` live, and ⌘-dragging
   the item out of the menu bar (`.removalAllowed`) turns the switch off. The Dock menu
-  carries New Recording and Stop Recording for that reason.
+  carries New Recording and Stop Recording for that reason, and while a recording runs
+  the library window's New Recording toolbar button becomes Stop with the clock.
 - Persistence belongs to `AnyRecBar`, not to the Kit. A recording is configured from
   nothing every time; an app that sits in a menu bar for days is what needs to
   remember. `Preferences` maps a handful of fields onto `UserDefaults`, and the
@@ -242,10 +243,18 @@
   state the controller feeds, and are tested without a call. Turning the switch on
   mid-call applies from the next call; off while looking hands the call to the offer.
 - A new install opens on the welcome window, once (`Preferences.welcomed`), and Help
-  brings it back. Two steps cover all four permissions and on-device engine
-  downloads. Screen Recording, Microphone, Accessibility and Notifications must
-  be granted before setup can finish. Recording entry points also require completed
-  setup. Other preferences stay in Settings and use their defaults.
+  brings it back. Three steps: permissions, on-device engines and speaker recognition,
+  and what happens after a call. Screen Recording and Microphone must be granted before
+  setup can continue, because recording needs them; Accessibility (mute tracking) and
+  Notifications are optional and say what they add. Screen Recording says it is needed
+  for audio-only recordings too, since system audio comes through ScreenCaptureKit.
+  Parakeet's download includes ffmpeg when it is missing, so its size counts it and the
+  separate Recording tools card shows only on a Mac that has Parakeet without ffmpeg. The
+  last step writes the same preferences Settings does: the call-start choice (offer,
+  record automatically, or nothing, which is Settings' two switches), one AI provider
+  for review, summary and translation, review and summary on or off, and the transcript
+  language, with a way into Settings › AI Apps. Recording entry points also require
+  completed setup.
   Screen Recording granted during a run takes effect for a newly
   launched process, so the window says so and offers a relaunch. Welcome is a
   separate window so it cannot block quitting. Finishing setup opens

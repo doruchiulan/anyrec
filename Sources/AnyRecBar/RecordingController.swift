@@ -73,8 +73,6 @@ final class RecordingController {
     /// Whether Screen Recording was on when the app started. Granted since, the grant
     /// only takes effect for a newly launched process, which the welcome window says.
     let screenGrantedAtLaunch = Permissions.screenRecordingGranted()
-    /// What the last voices import or export did, for the sheet or list that did it.
-    private(set) var voicesMessage: String?
     private(set) var speakerSetupProgress: String?
     private(set) var speakerSetupFailure: String?
     private(set) var knownVoices: [String] = []
@@ -790,45 +788,6 @@ final class RecordingController {
             speakersReady = Readiness.speakersReady
             speakerSetupProgress = nil
             speakerSetup = nil
-        }
-    }
-
-    func importVoicesPanel() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = VoiceLibrary.importTypes
-        panel.message = "Choose a voices file a colleague exported from AnyRec."
-        panel.begin { [weak self] response in
-            guard response == .OK, let url = panel.url, let self else { return }
-            voicesMessage = importVoices(from: url)
-        }
-    }
-
-    func exportVoicesPanel() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [VoiceLibrary.contentType]
-        panel.nameFieldStringValue = "AnyRec Voices.\(VoiceLibrary.fileExtension)"
-        panel.message = "Everyone the library knows, as one file to share. No audio is in it."
-        panel.begin { [weak self] response in
-            guard response == .OK, let url = panel.url else { return }
-            do {
-                try VoiceLibrary.load().exported().write(to: url, options: .atomic)
-                self?.voicesMessage = "Exported \(Wording.people(VoiceLibrary.load().people.count))."
-            } catch {
-                self?.voicesMessage = "The voices could not be exported: \(error.localizedDescription)"
-            }
-        }
-    }
-
-    /// A colleague's voices, into the library. Returns the sentence for it.
-    func importVoices(from url: URL) -> String {
-        do {
-            var library = VoiceLibrary.load()
-            let added = try library.merge(try Data(contentsOf: url))
-            try library.save()
-            reloadPeople()
-            return Wording.imported(people: added.people, prints: added.prints)
-        } catch {
-            return "The voices could not be imported: \(error.localizedDescription)"
         }
     }
 

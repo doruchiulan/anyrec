@@ -224,7 +224,8 @@ The rules that speaker naming, the voice library and the People panel must keep.
   no audio. Importing adds the people a library does not have and the prints it does
   not have under names it does, so a team names each person once. File › Import and
   Export Voices, the People list and the welcome window all go through the same two
-  panels on `RecordingController`. An incoming person is matched by saved name, else by
+  panels on `RecordingController`, which report in an alert, since the menu and the
+  welcome window have nowhere else to show a result. An incoming person is matched by saved name, else by
   the one person here answering to their name, an alias or the display name; their name
   is then filed as an alias. The extension is undeclared, so `VoiceLibrary.contentType` is
   `UTType(filenameExtension:)` *without* `conformingTo:` (with it the dynamic identifier

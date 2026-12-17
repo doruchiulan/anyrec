@@ -130,6 +130,9 @@ public enum ParakeetSetup {
         return steps
     }
 
+    /// What pressing Download fetches now, ffmpeg included when it is missing.
+    public static var pendingSize: String { AssetDownload.describe(WhisperSetup.downloadSize(of: pending())) }
+
     public static func fetch(progress: @escaping @Sendable (String) -> Void) async throws {
         SpeakerSetup.quiet()
         _ = try await ModelNetwork.downloading {

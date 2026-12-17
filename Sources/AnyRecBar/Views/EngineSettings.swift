@@ -43,12 +43,11 @@ struct EngineSettings: View {
         if engine == .openai {
             OpenAIKeyControl(controller: controller)
         } else if engine == .parakeet, !controller.readiness.of(engine).isReady {
-            SetupControl(controller: controller, target: .parakeet, size: ParakeetSetup.downloadSize) {
+            SetupControl(controller: controller, target: .parakeet, size: ParakeetSetup.pendingSize) {
                 controller.installParakeet()
             }
         } else if engine == .whisper, !controller.readiness.of(engine).isReady {
-            SetupControl(controller: controller, target: .whisper,
-                         size: AssetDownload.describe(WhisperSetup.pending().reduce(0) { $0 + $1.bytes })) {
+            SetupControl(controller: controller, target: .whisper, size: WhisperSetup.pendingSize) {
                 controller.installWhisper()
             }
         } else {

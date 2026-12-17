@@ -119,18 +119,12 @@ struct VoicesExchange: View {
     @Bindable var controller: RecordingController
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Button("Import…") { controller.importVoicesPanel() }
-                Button("Export…") { controller.exportVoicesPanel() }
-                    .disabled(controller.people.isEmpty)
-            }
-            .controlSize(.small)
-            if let message = controller.voicesMessage {
-                Text(message).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack {
+            Button("Import…") { controller.importVoicesPanel() }
+            Button("Export…") { controller.exportVoicesPanel() }
+                .disabled(controller.people.isEmpty)
         }
+        .controlSize(.small)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(.bar)
