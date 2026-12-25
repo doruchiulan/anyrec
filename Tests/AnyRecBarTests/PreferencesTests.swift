@@ -34,4 +34,11 @@ struct PreferencesTests {
         #expect(defaults.object(forKey: "microphoneID") == nil)
     }
 
+    @Test("An unavailable summary provider never redirects a transcript to another company")
+    func summaryProvider() {
+        let installed: Set<SummaryProvider> = [.codex, .openai]
+        #expect(SummaryProvider.resolve(chosen: .claude, available: installed.contains) == nil)
+        #expect(SummaryProvider.resolve(chosen: .openai, available: installed.contains) == .openai)
+        #expect(SummaryProvider.resolve(chosen: nil, available: installed.contains) == .codex)
+    }
 }
