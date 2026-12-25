@@ -182,6 +182,9 @@
   time the panel reopens, because it stands for "the default", which may have moved since
   launch; one picked is only re-resolved. Choosing "System default" in Settings clears
   the saved device and restores following the default input. Off remains a separate choice.
+- With automatic summaries on, the app remembers the first provider it shows. If
+  that provider becomes unavailable, summaries pause until it returns or you
+  choose another one. Only an unset preference uses the first available provider.
 - The meters poll at 10 Hz; the menu bar clock is held as text and only assigned
   when the second changes, so the status item redraws once a second rather than
   ten times. `StatusItem` reads the controller's `clock`, never `tick`, inside
