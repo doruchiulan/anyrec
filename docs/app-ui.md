@@ -245,8 +245,10 @@
 - A new install opens on the welcome window, once (`Preferences.welcomed`), and Help
   brings it back. Three steps: permissions, on-device engines and speaker recognition,
   and what happens after a call. Screen Recording and Microphone must be granted before
-  setup can continue, because recording needs them; Accessibility (mute tracking) and
-  Notifications are optional and say what they add. Screen Recording says it is needed
+  setup can continue, because recording needs them; Accessibility and Notifications
+  are optional for manual recording. Automatic recording, reminders above
+  Slack and Teams windows and mute tracking require Accessibility. Setup
+  explains this beside the call setting when permission is missing. Screen Recording says it is needed
   for audio-only recordings too, since system audio comes through ScreenCaptureKit.
   Parakeet's download includes ffmpeg when it is missing, so its size counts it and the
   separate Recording tools card shows only on a Mac that has Parakeet without ffmpeg. The
