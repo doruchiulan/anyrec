@@ -38,12 +38,14 @@ final class RecordingController {
     private(set) var phase = Phase.idle {
         didSet {
             if phase != .idle { reminder?.withdraw() }
+            if phase == .recording { autoRecording.capturing(session?.target.bundleID) }
             /// However the recording ended — Stop, the window closing, the stop time — or
             /// a start that failed: an automatic recording is over, and so is its notice.
             if phase == .finished || (oldValue == .starting && phase == .idle) {
-                autoRecording.recordingEnded()
                 automaticStop?.cancel()
                 reminder?.withdrawAnnouncement()
+                let context = autoContext
+                handleCallStart(autoRecording.recordingEnded(context: context))
             }
         }
     }
@@ -589,9 +591,15 @@ final class RecordingController {
         if free != freeSpace { freeSpace = free }
     }
 
-    /// A call app taking the microphone while nothing is being recorded is worth one
-    /// offer. The watch runs for the life of the app; what it finds mid-recording only
-    /// keeps the icon honest.
+    private func handleCallStart(_ action: CallAutoRecording.CallStart) {
+        switch action {
+        case .watch(let app): reminder?.watch(app, notifies: offerToRecord)
+        case .offer: offerCallReminder()
+        case .resume: automaticStop?.cancel()
+        case .ignore: break
+        }
+    }
+
     private func watchForCalls() {
         reminder = CallReminder(onRecord: { [weak self] choice, video in self?.recordCallWindow(choice, video: video) },
                                 onChooseWindow: { [weak self] video in self?.pickAndStart(video: video) },
@@ -607,12 +615,7 @@ final class RecordingController {
         case .started(let app):
             callApp = app
             followOngoingCall()
-            switch autoRecording.callStarted(app, context: autoContext) {
-            case .watch(let app): reminder?.watch(app, notifies: offerToRecord)
-            case .offer: offerCallReminder()
-            case .resume: automaticStop?.cancel()
-            case .ignore: break
-            }
+            handleCallStart(autoRecording.callStarted(app, context: autoContext))
         case .ended:
             callApp = nil
             followOngoingCall()
