@@ -54,6 +54,22 @@ final class RecordingController {
     /// Preserved with the saved recording when capture ends.
     private(set) var note: String?
     private(set) var failure: String?
+    @ObservationIgnored var showRecordingFailure: (NSAlert) -> Void = { alert in
+        let app = NSApplication.shared
+        app.unhide(nil)
+        app.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
+    private func recordingFailed(_ reason: String, duringCapture: Bool = false) {
+        failure = reason
+        guard !isQuitting else { return }
+        let alert = NSAlert()
+        alert.messageText = duringCapture ? "Recording stopped unexpectedly" : "Recording couldn't start"
+        alert.informativeText = reason
+        alert.addButton(withTitle: "OK")
+        showRecordingFailure(alert)
+    }
     /// What the last change of recordings folder did, or why it was refused. Shown in
     /// Settings › Recording › Storage.
     var storageNotice: String?
@@ -831,10 +847,12 @@ final class RecordingController {
         let app = NSApplication.shared
         let stepAside = app.isActive && app.windows.contains { $0.isVisible && $0.canBecomeMain }
         if stepAside { app.hide(nil) }
-        picker.present { [weak self] choice in
+        picker.present { [weak self] choice, error in
             guard let self else { return }
             guard let choice else {
-                if stepAside {
+                if let error {
+                    recordingFailed(error)
+                } else if stepAside {
                     app.unhide(nil)
                     app.activate(ignoringOtherApps: true)
                 }
@@ -857,8 +875,7 @@ final class RecordingController {
             configuration.capture = nil
             saved = nil
             phase = .idle
-            failure = "That call window is no longer available. Try again from the call window."
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            recordingFailed("That call window is no longer available. Choose File > New Recording to select another window.")
             return
         }
         configuration.capture = choice
@@ -886,8 +903,8 @@ final class RecordingController {
             phase = .recording
             startTicking()
         } catch {
-            failure = "\(error)"
             phase = .idle
+            recordingFailed(error.localizedDescription)
         }
     }
 
@@ -903,9 +920,9 @@ final class RecordingController {
                            configuration: session.configuration)
             await reloadLibrary()
         } catch {
-            failure = "\(error)"
             self.session = nil
             phase = .finished
+            recordingFailed(error.localizedDescription, duringCapture: true)
         }
     }
 
