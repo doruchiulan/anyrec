@@ -144,6 +144,7 @@ public enum TranscriptStore {
                            speakers: speakers.lastPathComponent, wording: nil, compared: compared.isEmpty ? nil : compared),
                  in: directory)
         published = true
+        try? renderSummary(in: directory)
         clearNoSpeech(in: directory)
         return rendered + [source]
     }
