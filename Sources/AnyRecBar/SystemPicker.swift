@@ -10,11 +10,11 @@ import ScreenCaptureKit
 /// is recordable, each interface says how it is chosen.
 @MainActor
 final class SystemPicker: NSObject, SCContentSharingPickerObserver {
-    private var report: ((CaptureChoice?) -> Void)?
+    private var report: ((CaptureChoice?, String?) -> Void)?
 
     /// Windows and displays only. An application filter is a display recording wearing a
     /// disguise, and this app's own panel is never the thing being recorded.
-    func present(_ report: @escaping (CaptureChoice?) -> Void) {
+    func present(_ report: @escaping (CaptureChoice?, String?) -> Void) {
         self.report = report
 
         let picker = SCContentSharingPicker.shared
@@ -34,12 +34,13 @@ final class SystemPicker: NSObject, SCContentSharingPickerObserver {
 
     /// The picker's own Control Center affordance is turned off again between picks, so
     /// the only way to it is the panel's own row.
-    private func finish(with choice: CaptureChoice?) {
+    private func finish(with choice: CaptureChoice?, error: String? = nil) {
         let picker = SCContentSharingPicker.shared
         picker.isActive = false
         picker.remove(self)
-        report?(choice)
+        let callback = report
         report = nil
+        callback?(choice, error)
     }
 
     nonisolated func contentSharingPicker(
@@ -47,7 +48,10 @@ final class SystemPicker: NSObject, SCContentSharingPickerObserver {
         didUpdateWith filter: SCContentFilter,
         for stream: SCStream?
     ) {
-        Task { @MainActor in finish(with: await PickedContent.choice(from: filter)) }
+        Task { @MainActor in
+            let choice = await PickedContent.choice(from: filter)
+            finish(with: choice, error: choice == nil ? "That window or display is no longer available." : nil)
+        }
     }
 
     nonisolated func contentSharingPicker(
@@ -57,6 +61,6 @@ final class SystemPicker: NSObject, SCContentSharingPickerObserver {
     }
 
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: any Error) {
-        Task { @MainActor in finish(with: nil) }
+        Task { @MainActor in finish(with: nil, error: error.localizedDescription) }
     }
 }
