@@ -172,15 +172,11 @@
   remember. `Preferences` maps a handful of fields onto `UserDefaults`, and the
   microphone is stored as a device id and re-resolved, because the device it names
   may be in a drawer by the next launch.
-- The microphone is saved when it is *chosen*, never when it is resolved, which is why
-  the panel binds `controller.microphoneChoice` rather than `configuration.microphone`. Both
-  launch and reopening the panel resolve the stored id against what is plugged in, and
-  a resolution that found nothing writing itself back would forget a headset for good
-  the first time it was unplugged. An empty stored id is Off — a choice — as against
-  no id at all, which is why `pinDefaultMicrophone` is skipped for the first and not
-  the second. A microphone nobody picked is pinned again from the current default each
-  time the panel reopens, because it stands for "the default", which may have moved since
-  launch; one picked is only re-resolved. Choosing "System default" in Settings clears
+- Only an explicit microphone choice changes the saved device ID. At launch,
+  when the panel opens and before each recording, AnyRec looks for that ID
+  again. If the device is missing, AnyRec uses the current default until the
+  chosen input returns. An empty device list leaves the preference intact.
+  Choosing "System default" in Settings clears
   the saved device and restores following the default input. Off remains a separate choice.
 - The meters poll at 10 Hz; the menu bar clock is held as text and only assigned
   when the second changes, so the status item redraws once a second rather than
