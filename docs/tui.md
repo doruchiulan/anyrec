@@ -17,6 +17,10 @@ The setup screen, pickers and meters that `anyrec` opens when it gets no argumen
 - Escape sequences the TUI does not use are swallowed whole, never reported as
   `.escape`. `.escape` quits the setup screen and stops a recording, and a mouse
   wheel emits sequences constantly.
+- Raw mode disables the terminal's quit and suspend characters until it
+  restores the saved settings. Enter starts a recording but cannot stop it,
+  even when a second press waits through a permission prompt. Use q, Escape
+  or Ctrl-C to stop.
 - Raw mode owns SIGINT/SIGTERM/SIGHUP: `Terminal.readKey` reports them as
   `.interrupt` so every loop exits through the same path and the writers
   finalise. A loop that reads stdin directly would lose the recording — the
