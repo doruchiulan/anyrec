@@ -40,6 +40,7 @@ struct WordingTests {
         let footer = Wording.automaticRecordingFooter
 
         #expect(footer.contains("Slack or Teams"))
+        #expect(footer.contains("Accessibility"))
         #expect(footer.contains("\(Int(CallAutoRecording.endGrace)) seconds after the call ends"))
         #expect(footer.contains("other apps"))
         #expect(footer.contains("still get the offer"))
