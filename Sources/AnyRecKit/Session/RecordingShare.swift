@@ -47,7 +47,9 @@ public enum RecordingShare {
         let layout = RecordingLayout(directory: directory)
         let info = RecordingInfo.read(layout.directory)
         guard let media = RecordingMedia.merged(in: layout.directory, info: info) else { throw Failure.nothingToShare }
+        let hasSummary = TranscriptStore.activeSummary(in: layout.directory) != nil
         let notes = [RecordingLayout.summaryMarkdown, RecordingLayout.transcriptMarkdown]
+            .filter { $0 != RecordingLayout.summaryMarkdown || hasSummary }
             .map { layout.directory.appendingPathComponent($0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         let name = layout.directory.lastPathComponent
