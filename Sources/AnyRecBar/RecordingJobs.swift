@@ -20,6 +20,7 @@ final class RecordingJobs {
         let merge: Bool
         let engine: TranscriptionEngine?
         let options: TranscriptionOptions?
+        var imported = false
         /// The summary the Kit's pass writes after the transcript, when one is wanted.
         var summary: SummaryRequest?
         let translation: TranscriptTranslation.Request?
@@ -38,10 +39,11 @@ final class RecordingJobs {
             self.translation = translation
         }
 
-        init(transcribing directory: URL, engine: TranscriptionEngine,
+        init(transcribing directory: URL, engine: TranscriptionEngine, imported: Bool = false,
              options: TranscriptionOptions? = nil, summary: SummaryRequest? = nil,
              translation: TranscriptTranslation.Request? = nil) {
             capture = nil
+            self.imported = imported
             plan = OutputPlan(directory: directory)
             merge = false
             self.engine = engine

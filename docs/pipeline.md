@@ -122,7 +122,7 @@ stays selected. A cancelled translation keeps no partial translation.
 ## Rules to keep
 
 - The app reads the transcription choice when capture finishes. Before a waiting
-  job or retry runs, it checks again for revoked OpenAI access, including for
+  job, import or retry runs, it checks again for revoked OpenAI access, including for
   comparison. Switching off automatic transcription leaves only the merge for
   waiting captures. An explicit regeneration keeps its chosen engine while it
   remains enabled. A queued local job never gains a new cloud engine.

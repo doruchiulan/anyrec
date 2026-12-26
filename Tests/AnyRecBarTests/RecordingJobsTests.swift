@@ -113,6 +113,8 @@ struct RecordingJobsTests {
         let retry = try #require(local.respecting(engine: .whisper, options: settings))
         #expect(retry.options?.engines(preferred: .whisper, available: [.openai, .whisper]) == [.whisper])
         #expect(remote.respecting(engine: .whisper, options: settings)?.engine == .openai)
+        let imported = RecordingJobs.Request(transcribing: folder, engine: .openai, imported: true, options: settings)
+        #expect(imported.respecting(engine: .whisper, options: settings)?.engine == .whisper)
         settings.enabledEngines.remove(.openai)
         #expect(remote.respecting(engine: .whisper, options: settings)?.engine == .whisper)
     }

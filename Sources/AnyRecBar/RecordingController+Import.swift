@@ -38,7 +38,7 @@ extension RecordingController {
                 do {
                     let entry = try await RecordingImport.copy(file, into: root, at: date)
                     if entry.info?.imported?.hasAudio == true {
-                        processing.enqueue(.init(transcribing: entry.directory, engine: engine,
+                        processing.enqueue(.init(transcribing: entry.directory, engine: engine, imported: true,
                                                  options: options, summary: summary, translation: translation))
                     }
                     await reloadLibrary()

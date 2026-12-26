@@ -12,7 +12,7 @@ extension RecordingJobs.Request {
             effective.comparisonEngines.remove(.openai)
         }
         var primary = engine
-        if engine == .openai, !enabled || (capture != nil && current != .openai) {
+        if engine == .openai, !enabled || ((capture != nil || imported) && current != .openai) {
             primary = current.flatMap { $0 == .openai ? nil : $0 } ?? .auto
             effective.enabledEngines = settings.enabledEngines.subtracting([.openai])
             effective.comparisonEngines.remove(.openai)
@@ -23,7 +23,7 @@ extension RecordingJobs.Request {
                 summary: summary, translation: translation)
         }
         return Self(
-            transcribing: directory, engine: primary, options: effective,
+            transcribing: directory, engine: primary, imported: imported, options: effective,
             summary: summary, translation: translation)
     }
 }
