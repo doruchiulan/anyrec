@@ -161,6 +161,8 @@ stays selected. A cancelled translation keeps no partial translation.
   is only switched through `ModelNetwork`: the welcome window runs the speaker models'
   and Parakeet's downloads side by side, and the speaker models finishing used to switch
   the network off under Parakeet, which then read as never downloaded.
+- Speech detection keeps isolated runs of at least 120 ms before padding.
+  This lets a short answer survive a long pause while excluding a 100 ms click.
 - Every engine is handed the speech regions, and none of them may be handed the
   gaps. whisper is the one that needs it most — without VAD its first segment
   spans the leading silence and starts at 0 — but the hosted models hallucinate
