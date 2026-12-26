@@ -58,7 +58,8 @@ How a recording is captured: streams, writers, device changes and frames. The co
   that lets go of the microphone while it switches reads, for that moment, as not
   listening (true: the call heard nothing) and as `.ended` then `.started` for the same app,
   which an automatic recording rides out within `endGrace` (10 s); released for longer, it
-  stops, as for any call that ended. Not verified live: whether `updateConfiguration`
+  stops, as for any call that ended. While Slack or Teams still holds input, a second
+  app taking the microphone does not displace it in the call watcher. Not verified live: whether `updateConfiguration`
   really moves ScreenCaptureKit's microphone, and what ScreenCaptureKit does when the
   microphone vanishes. The terminal this was built in had no microphone grant.
 - Audio only still picks a window (or a display), and still captures it. The window's
