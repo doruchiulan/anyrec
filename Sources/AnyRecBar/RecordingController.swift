@@ -260,6 +260,10 @@ final class RecordingController {
     init(processing: RecordingJobs? = nil, completedSetup: Bool? = nil) {
         self.processing = processing ?? RecordingJobs()
         if let completedSetup { self.completedSetup = completedSetup }
+        self.processing.prepareRequest = { [weak self] request in
+            guard let self else { return request.mergeOnly }
+            return request.respecting(engine: self.configuration.transcribe, options: self.transcriptionOptions)
+        }
         self.processing.onCompletion = { [weak self] request, result in
             guard let self else { return }
             if case .written(_, _, _, let summary)? = result.transcript {
@@ -898,9 +902,11 @@ final class RecordingController {
 
         do {
             let capture = try await session.finishCapture()
-            recordingSaved(SavedRecording(capture: capture, title: session.target.describing,
-                                          duration: session.elapsed, note: note),
-                           configuration: session.configuration)
+            recordingSaved(
+                SavedRecording(
+                    capture: capture, title: session.target.describing,
+                    duration: session.elapsed, note: note),
+                configuration: configuration)
             await reloadLibrary()
         } catch {
             failure = "\(error)"

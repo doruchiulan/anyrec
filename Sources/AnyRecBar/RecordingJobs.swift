@@ -107,6 +107,7 @@ final class RecordingJobs {
 
     typealias Operation = @Sendable (Request, @escaping @Sendable (Update) -> Void) async -> Result
     private(set) var items: [URL: Item] = [:]
+    @ObservationIgnored var prepareRequest: ((Request) -> Request?) = { $0 }
     @ObservationIgnored var onCompletion: ((Request, Result) async -> Void)?
     @ObservationIgnored private var pending: [URL] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
@@ -173,19 +174,24 @@ final class RecordingJobs {
         while !pending.isEmpty {
             let directory = pending.removeFirst()
             guard let item = items[directory] else { continue }
+            guard let request = prepareRequest(item.request) else {
+                items[directory] = nil
+                continue
+            }
+            items[directory]?.request = request
             let operation = operation
             let report: @Sendable (Update) -> Void = { [weak self] update in
                 Task { @MainActor [weak self] in
                     self?.update(update, directory: directory, id: item.id)
                 }
             }
-            let task = Task.detached(priority: .utility) { await operation(item.request, report) }
+            let task = Task.detached(priority: .utility) { await operation(request, report) }
             running = (directory, task)
             let result = await task.value
             running = nil
             items[directory]?.result = result
             items[directory]?.stage = .finished
-            await onCompletion?(item.request, result)
+            await onCompletion?(request, result)
         }
         worker = nil
     }
