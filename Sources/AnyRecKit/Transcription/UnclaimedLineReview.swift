@@ -130,7 +130,7 @@ public enum UnclaimedLineReview {
             failures: wording?.failures ?? [], batchFailures: wording?.batchFailures ?? [],
             batchCount: wording?.batchCount ?? 0, notes: wording?.notes ?? [], callSheet: wording?.callSheet,
             unclaimedAsked: Array(Set(wording?.unclaimedAsked ?? []).union(asked)).sorted())
-        try TranscriptStore.publishWording(layer, voices: current.voices, in: directory)
+        try TranscriptStore.publishSuggestions(layer, replacing: selection.wording, in: directory)
         return (asked.count, found)
     }
 

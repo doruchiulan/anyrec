@@ -185,6 +185,19 @@ public enum TranscriptStore {
         return try render(in: directory)
     }
 
+    static func publishSuggestions(_ wording: WordingLayer, replacing previous: String?, in directory: URL) throws {
+        guard var selection = selection(in: directory), selection.transcript == wording.source,
+            selection.wording == previous
+        else { throw CancellationError() }
+        let url = RecordingLayout(directory: directory).writeURL("wording-\(UUID().uuidString).json")
+        try encode(wording, to: url)
+        selection.wording = url.lastPathComponent
+        do { try save(selection, in: directory) } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+    }
+
     // MARK: - Speakers
 
     /// Changes who said a line or what a voice is called — one layer, nothing else. An
