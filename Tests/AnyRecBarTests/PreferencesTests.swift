@@ -18,16 +18,31 @@ struct PreferencesTests {
         Preferences.saveMicrophone(device)
         #expect(Preferences.microphone(among: [device, system]) == device)
 
+        var current = RecordingConfiguration()
+        current.microphone = device
+        current.refreshMicrophone(from: [system])
+        #expect(current.microphone == system)
+        current.refreshMicrophone(from: [device, system])
+        #expect(current.microphone == device)
+        #expect(!current.followsDefaultMicrophone)
+
         Preferences.followDefaultMicrophone()
         #expect(defaults.object(forKey: "microphoneID") == nil)
         #expect(!Preferences.microphoneIsOff)
         var relaunched = RecordingConfiguration()
-        relaunched.microphone = Preferences.microphone(among: [device, system])
-        relaunched.pinDefaultMicrophone(from: [device, system])
+        relaunched.refreshMicrophone(from: [device, system])
         #expect(relaunched.microphone == system)
         #expect(relaunched.followsDefaultMicrophone)
 
+        relaunched.refreshMicrophone(from: [])
+        relaunched.refreshMicrophone(from: [device])
+        #expect(relaunched.microphone == device)
+        #expect(relaunched.followsDefaultMicrophone)
+
         Preferences.saveMicrophone(nil)
+        relaunched.refreshMicrophone(from: [system])
+        #expect(relaunched.microphone == nil)
+        #expect(!relaunched.followsDefaultMicrophone)
         #expect(Preferences.microphoneIsOff)
         Preferences.followDefaultMicrophone()
         #expect(!Preferences.microphoneIsOff)
