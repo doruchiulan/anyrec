@@ -133,6 +133,8 @@ candidate names to click, "Someone else…" to type one, and under it that speak
 lines the review thinks are someone else's, each with a clip and Move to / Keep.
 Settled rows are compact with "Change…". Below them are the unclaimed Call lines
 and the participants seen in the call window, with their observed speaking times.
+Asking who said unclaimed lines updates only the wording layer. A name or line
+assignment made while the model is answering stays in the speakers layer.
 Clicking a speaker label on a transcript line
 opens the same choices for that line only or for every line of the voice.
 
