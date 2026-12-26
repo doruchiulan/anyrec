@@ -177,36 +177,30 @@ final class SpeakerDesk {
         perform { try TranscriptSpeakerReview.apply(corrections, in: directory) }
     }
 
-    /// Every answer can be taken back: the transcript's selection and layers as they were
-    /// just before it, and the voice library's change from `library` to `libraryAfter`.
     private struct Snapshot {
-        let files: [URL: Data]
+        let speakers: SpeakerUndo
         let library: VoiceLibrary
-        var libraryAfter: VoiceLibrary?
+        let libraryAfter: VoiceLibrary
     }
     private var history: [Snapshot] = []
-    var canUndo: Bool { !history.isEmpty }
-
-    private func snapshot() -> Snapshot {
-        let layout = RecordingLayout(directory: directory)
-        var files: [URL: Data] = [:]
-        for url in [layout.selection] + layout.files(in: .transcripts) + [layout.directory.appendingPathComponent("Transcript.md")] {
-            if let data = try? Data(contentsOf: url) { files[url] = data }
-        }
-        return Snapshot(files: files, library: VoiceLibrary.load())
-    }
+    var canUndo: Bool { !history.isEmpty && !busy && !asking }
 
     func undo() {
-        guard !busy, let last = history.popLast() else { return }
-        let layout = RecordingLayout(directory: directory)
-        for url in layout.files(in: .transcripts) where last.files[url] == nil { try? FileManager.default.removeItem(at: url) }
-        for (url, data) in last.files { try? data.write(to: url, options: .atomic) }
-        if let after = last.libraryAfter {
+        guard canUndo, let last = history.last else { return }
+        do {
+            guard try last.speakers.restore(in: directory) else {
+                history.removeAll()
+                failure = "The speakers have changed since that edit. Reopen the recording to check the names."
+                return
+            }
+            history.removeLast()
             var library = VoiceLibrary.load()
-            library.takeBack(from: last.library, to: after)
-            try? library.save()
+            library.takeBack(from: last.library, to: last.libraryAfter)
+            try library.save()
+        } catch {
+            failure = error.localizedDescription
+            return
         }
-        _ = try? TranscriptStore.render(in: directory)
         failure = nil
         savedVoice = false
         controller.reloadPeople()
@@ -220,7 +214,8 @@ final class SpeakerDesk {
     /// is re-read: the entry's revision moves and the page reloads what it shows.
     private func perform(_ change: () throws -> [URL]) {
         guard !busy, !readOnly else { return }
-        var before = snapshot()
+        guard let before = SpeakerUndo.capture(in: directory) else { return }
+        let library = VoiceLibrary.load()
         do {
             _ = try change()
             failure = nil
@@ -228,14 +223,37 @@ final class SpeakerDesk {
             failure = error.localizedDescription
         }
         let after = VoiceLibrary.load()
-        savedVoice = !Set(after.people.flatMap(\.prints)).isSubset(of: before.library.people.flatMap(\.prints))
-        before.libraryAfter = after
-        history.append(before)
+        savedVoice = !Set(after.people.flatMap(\.prints)).isSubset(of: library.people.flatMap(\.prints))
+        if let updated = SpeakerUndo.capture(in: directory), before != updated, before.source == updated.source {
+            history.append(Snapshot(speakers: SpeakerUndo(before: before, after: updated), library: library, libraryAfter: after))
+        }
         if history.count > 20 { history.removeFirst() }
         controller.reloadPeople()
         Task {
             await controller.reloadLibrary()
             await load()
         }
+    }
+}
+
+struct SpeakerUndo {
+    let before: SpeakerLayer
+    let after: SpeakerLayer
+
+    static func capture(in directory: URL) -> SpeakerLayer? {
+        guard let current = RecordingTranscript.read(in: directory) else { return nil }
+        return current.speakers
+            ?? SpeakerLayer(
+                source: current.url.lastPathComponent,
+                lineCount: current.transcript.utterances.count, voices: current.voices)
+    }
+
+    func restore(in directory: URL) throws -> Bool {
+        guard Self.capture(in: directory) == after else { return false }
+        try TranscriptStore.updateSpeakers(in: directory) { layer, _ in
+            guard layer == after else { throw CancellationError() }
+            layer = before
+        }
+        return true
     }
 }

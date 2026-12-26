@@ -4,6 +4,10 @@ The rules that speaker naming, the voice library and the People panel must keep.
 
 ## Rules to keep
 
+- Undo restores an answer only while the same transcript and speaker assignments
+  are active. It changes the speakers layer and reverses the corresponding voice
+  library edit. Later summaries, translations and reviews stay on disk.
+
 - For local transcription, the tracks say *who*. `SpeakerAttribution` compares the two
   envelopes, aligned and of the microphone the mix used, over each line's span, so attribution stays exact without the engine
   knowing anything about the participants. It is also why bleed no longer
