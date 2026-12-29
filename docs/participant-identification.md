@@ -32,7 +32,10 @@ Label shapes seen in real calls are cleaned to one name per person:
   profile"). That is two people, never one called "A's profile View B".
 
 Names stored by an older parser are cleaned the same way when the file is read, so
-existing recordings benefit without being rewritten.
+existing recordings benefit without being rewritten. During one read, AnyRec
+and the MCP server reuse the last cleaned participant and speaker lists when
+the platform and the original bytes of each label match. An empty poll still
+records a gap.
 
 ## Scoring evidence for a voice
 
