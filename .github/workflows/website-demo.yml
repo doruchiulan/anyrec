@@ -9,6 +9,27 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Check whether the PR changes build inputs
+        id: inputs
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          parents=$(git log -1 --format=%P) || exit 0
+          [[ "$parents" == "$BASE_SHA $HEAD_SHA" ]] || exit 0
+          files="$RUNNER_TEMP/demo-changes"
+          git diff --no-renames --name-only -z HEAD^1 HEAD > "$files" || exit 0
+          [[ -s "$files" ]] || exit 0
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              docs/*|release-notes/*|website/*|Formula/*|Casks/*|AGENTS.md|README.md|NOTICE.md|LICENSE) ;;
+              *) exit 0 ;;
+            esac
+          done < "$files"
+          echo "skip=true" >> "$GITHUB_OUTPUT"
       - name: Compile the website demo scenes
+        if: steps.inputs.outputs.skip != 'true'
         run: swift build --product AnyRecBar -Xswiftc -DANYREC_WEBSITE_DEMO
