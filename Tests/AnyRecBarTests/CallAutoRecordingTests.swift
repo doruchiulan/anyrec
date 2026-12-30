@@ -214,7 +214,7 @@ struct CallAutoRecordingDeviceSwitchTests {
     let context = CallAutoRecording.Context(enabled: true, mode: .window, canStart: true)
 
     private func process(holding: Bool) -> [AudioProcess] {
-        [AudioProcess(bundleID: slack.bundleID, pid: 1, runningInput: holding, runningOutput: true)]
+        [AudioProcess(bundleID: slack.bundleID, runningInput: holding, runningOutput: true)]
     }
 
     /// Plays one scan every `CallWatch.interval` through `CallWatch.events`, the way the

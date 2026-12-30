@@ -4,27 +4,51 @@ import Foundation
 /// A process Core Audio knows about, and whether it is running audio in or out.
 public struct AudioProcess: Sendable, Equatable {
     public let bundleID: String
-    public let pid: pid_t
     public let runningInput: Bool
     public let runningOutput: Bool
+
+    /// A browser's audio runs in a helper with the browser's id and a suffix, so an app
+    /// also covers everything under it.
+    public func belongs(to app: String) -> Bool {
+        Self.bundleID(bundleID, belongsTo: app)
+    }
+
+    static func bundleID(_ id: String, belongsTo app: String) -> Bool {
+        id == app || id.hasPrefix(app + ".")
+    }
 }
 
 /// Who is doing audio right now, read from the HAL's process objects. This is the
 /// list behind the orange dot: it needs no permission and hears nothing.
 public enum AudioProcesses {
-    private static let system = AudioObjectID(kAudioObjectSystemObject)
+    /// The reads behind a snapshot, so tests can stand in for Core Audio.
+    struct Reader {
+        var objects: () -> [AudioObjectID]
+        var bundleID: (AudioObjectID) -> String
+        var number: (AudioObjectID, AudioObjectPropertySelector) -> UInt32?
+    }
 
-    public static func snapshot() -> [AudioProcess] {
-        objects().compactMap { object in
-            guard let input = number(object, kAudioProcessPropertyIsRunningInput),
-                let output = number(object, kAudioProcessPropertyIsRunningOutput)
+    private static let system = AudioObjectID(kAudioObjectSystemObject)
+    private static let hal = Reader(objects: objects, bundleID: bundleID, number: number)
+
+    /// The processes of `apps`, helpers included. `inputOnly` is for a caller that asks just
+    /// who holds the microphone: `runningOutput` is then not read and stays false.
+    public static func snapshot(of apps: some Collection<String>, inputOnly: Bool = false) -> [AudioProcess] {
+        snapshot(of: apps, inputOnly: inputOnly, reader: hal)
+    }
+
+    /// A running flag costs coreaudiod several times what a bundle id does, so only matching
+    /// processes are asked. Ids are read every time: a kept one could name the wrong process.
+    static func snapshot(
+        of apps: some Collection<String>, inputOnly: Bool, reader: Reader
+    ) -> [AudioProcess] {
+        reader.objects().compactMap { object in
+            let id = reader.bundleID(object)
+            guard apps.contains(where: { AudioProcess.bundleID(id, belongsTo: $0) }),
+                let input = reader.number(object, kAudioProcessPropertyIsRunningInput),
+                let output = inputOnly ? 0 : reader.number(object, kAudioProcessPropertyIsRunningOutput)
             else { return nil }
-            return AudioProcess(
-                bundleID: bundleID(of: object),
-                pid: pid_t(bitPattern: number(object, kAudioProcessPropertyPID) ?? 0),
-                runningInput: input != 0,
-                runningOutput: output != 0
-            )
+            return AudioProcess(bundleID: id, runningInput: input != 0, runningOutput: output != 0)
         }
     }
 

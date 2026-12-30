@@ -72,11 +72,13 @@ final class ParticipantMonitor {
     }
 
     private func discover() -> [ParticipantAccessibility.Selection] {
-        let active = Set(AudioProcesses.snapshot().filter { $0.runningInput || $0.runningOutput }.map(\.bundleID))
-        let apps = NSWorkspace.shared.runningApplications.filter { app in
-            guard let id = app.bundleIdentifier, ParticipantLabels.Platform(bundleID: id) != nil else { return false }
-            return active.contains { $0 == id || $0.hasPrefix(id + ".") }
+        let callApps = NSWorkspace.shared.runningApplications.filter { app in
+            app.bundleIdentifier.flatMap(ParticipantLabels.Platform.init(bundleID:)) != nil
         }
+        guard !callApps.isEmpty else { return [] }
+        let active = AudioProcesses.snapshot(of: Set(callApps.compactMap(\.bundleIdentifier)))
+            .filter { $0.runningInput || $0.runningOutput }
+        let apps = callApps.filter { app in active.contains { $0.belongs(to: app.bundleIdentifier ?? "") } }
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return [] }
         return windows.compactMap { window in

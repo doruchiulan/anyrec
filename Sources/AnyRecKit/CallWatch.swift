@@ -49,7 +49,8 @@ public final class CallWatch {
     }
 
     private func scan(_ handler: (Event) -> Void) {
-        let found = Self.app(holding: AudioProcesses.snapshot(), among: apps)
+        let found = Self.app(
+            holding: AudioProcesses.snapshot(of: apps.map(\.bundleID), inputOnly: true), among: apps)
         Self.events(from: current, to: found).forEach(handler)
         current = found
     }
@@ -65,16 +66,10 @@ public final class CallWatch {
         return (current != nil ? [.ended] : []) + (found.map { [.started($0)] } ?? [])
     }
 
-    /// The first known app running microphone input. A browser's audio runs in a
-    /// helper with the browser's id and a suffix, so an app also covers everything
-    /// under it.
+    /// The first known app running microphone input, itself or through a helper.
     public static func app(holding processes: [AudioProcess], among apps: [CallApp]) -> CallApp? {
         apps.first { app in
-            processes.contains { process in
-                process.runningInput
-                    && (process.bundleID == app.bundleID
-                        || process.bundleID.hasPrefix(app.bundleID + "."))
-            }
+            processes.contains { $0.runningInput && $0.belongs(to: app.bundleID) }
         }
     }
 }

@@ -140,6 +140,10 @@ How the microphone and system audio tracks are aligned, cleaned, levelled and me
   attribution never claims a line there. First, Core Audio: an app that releases the
   microphone on mute shows as running no input on its process object
   (`kAudioProcessPropertyIsRunningInput`), with no permission and no integration.
+  Every process on the Mac that has touched audio is in that list, and each running flag
+  is a slow round trip to `coreaudiod`, so only the watched apps' processes are asked, and
+  for output only until the first call audio. Bundle ids are read again on every poll:
+  a remembered one could name the wrong process after `coreaudiod` restarts.
   Teams does *not* release it — its log shows `InputMuteStateChangeNotification`,
   macOS 14's per-process input mute, which keeps the IO running and feeds it
   silence, and that flag is the process's own: `pmin` on another process object
