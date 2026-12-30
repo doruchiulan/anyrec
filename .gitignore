@@ -3,7 +3,6 @@
 dist/
 .DS_Store
 *.xcodeproj
-Package.resolved
 
 # Never commit captures
 *.mov
