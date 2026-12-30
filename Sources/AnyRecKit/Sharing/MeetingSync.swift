@@ -255,10 +255,15 @@ public actor MeetingSync {
     private func item(_ directory: URL) throws -> SharedLibraryItem? {
         try SharedFiles.check(directory)
         let file = directory.appendingPathComponent(SharedMeeting.manifest)
-        if CloudFile.download(file) == .missing { return nil }
-        if try SharedFiles.requestDownload(file) {
+        switch CloudFile.download(file) {
+        case .missing: return nil
+        case .remote, .failed:
+            try CloudFile.requestDownload(file)
+            fallthrough
+        case .downloading:
             /// A newer version on its way: the one already read goes on being shown.
             return cache[directory].map { SharedLibraryItem(directory: directory, meeting: $0.1) }
+        case .local: break
         }
         let stamp = try SharedMeeting.stamp(file)
         if let (previous, meeting) = cache[directory], previous == stamp { return SharedLibraryItem(directory: directory, meeting: meeting) }

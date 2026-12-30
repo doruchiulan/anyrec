@@ -39,17 +39,6 @@ extension SharedMeeting {
 }
 
 extension SharedFiles {
-    /// Asks for a file that is only in the cloud; true while it has not arrived.
-    static func requestDownload(_ url: URL) throws -> Bool {
-        switch CloudFile.download(url) {
-        case .remote, .failed:
-            try CloudFile.requestDownload(url)
-            return true
-        case .downloading: return true
-        case .local, .missing: return false
-        }
-    }
-
     static func requireFile(_ url: URL) throws {
         try check(url)
         guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
