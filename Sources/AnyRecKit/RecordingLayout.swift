@@ -134,24 +134,35 @@ public struct RecordingLayout: Sendable, Equatable {
     /// The files of one place, with a flat folder's own counted in under the same rules
     /// as a read: a name present in both is the new one. Nothing is listed twice.
     public func files(in place: Place) -> [URL] {
-        let manager = FileManager.default
-        /// Rebuilt from the folder asked about, so the URLs are spelled as ours are.
-        func list(_ url: URL) -> [URL] {
-            ((try? manager.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
-                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
-                .map { url.appendingPathComponent($0.lastPathComponent) }
-        }
+        filesByName(in: place, topFiles: list(directory)).values
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    func allFiles() -> [URL] {
+        let topFiles = list(directory)
+        return Place.allCases.flatMap { filesByName(in: $0, topFiles: topFiles).values }
+    }
+
+    // Rebuild each URL so its path matches the spelling used by the layout.
+    private func list(_ url: URL) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
+            .map { url.appendingPathComponent($0.lastPathComponent) }
+    }
+
+    private func filesByName(in place: Place, topFiles: [URL]) -> [String: URL] {
+        let local = place == .top ? topFiles : list(folder(place))
         var found: [String: URL] = [:]
-        for file in list(folder(place)) where place != .top || Self.place(of: file.lastPathComponent) == .top {
+        for file in local where place != .top || Self.place(of: file.lastPathComponent) == .top {
             found[file.lastPathComponent] = file
         }
         if place != .top {
-            for file in list(directory) where Self.place(of: file.lastPathComponent) == place {
+            for file in topFiles where Self.place(of: file.lastPathComponent) == place {
                 let name = Self.currentName(file.lastPathComponent)
                 if found[name] == nil { found[name] = file }
             }
         }
-        return found.values.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return found
     }
 
     // MARK: Named files
