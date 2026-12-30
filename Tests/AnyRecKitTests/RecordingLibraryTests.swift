@@ -57,6 +57,30 @@ struct RecordingLibraryTests {
         #expect(entry.video == nil && entry.tracks == 0)
     }
 
+    @Test("previews 160 characters of reviewed text until a summary supplies its first sentence")
+    func preview() throws {
+        let folder = try root()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let opening = String(repeating: "x", count: 158)
+        let transcript = Transcript(utterances: [
+            Utterance(start: 0, end: 1, text: opening),
+            Utterance(start: 1, end: 2, text: "Original"),
+            Utterance(start: 2, end: 3, text: "Later")
+        ], language: "en", engine: "whisper")
+        try TranscriptStore.publish(transcript, voices: nil, in: folder)
+        let source = try #require(TranscriptStore.activeTranscript(in: folder))
+        let wording = WordingLayer(
+            source: source.lastPathComponent, lineCount: 3, provider: .codex,
+            changes: [.init(line: 1, text: " \n👩🏽‍💻 ready")], compared: [], suggestions: [],
+            speakerChanges: [], failures: [], batchFailures: [], batchCount: 1, notes: [])
+        try TranscriptStore.publishWording(wording, voices: nil, in: folder)
+        #expect(RecordingLibrary.entry(at: folder).preview == opening + " 👩🏽‍💻")
+
+        let summary = Summary(overview: " Ready! Next steps.", decisions: [], actions: [], provider: "test")
+        try TranscriptStore.publishSummary(summary, for: source, names: [:])
+        #expect(RecordingLibrary.entry(at: folder).preview == "Ready!")
+    }
+
     @Test("the waveform is read from its cache, and a cache of the wrong size is ignored")
     func waveformCache() throws {
         let folder = try root()
