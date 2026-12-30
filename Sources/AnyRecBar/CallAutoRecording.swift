@@ -67,14 +67,25 @@ struct CallAutoRecording {
     private(set) var recording: CallApp?
     /// When the microphone was released, while that recording waits out the grace.
     private(set) var endedAt: Date?
+    private var waiting: CallApp?
+    private var capturedBundleID: String?
+
+    mutating func capturing(_ bundleID: String?) {
+        capturedBundleID = bundleID
+        if waiting?.bundleID == bundleID { waiting = nil }
+    }
 
     mutating func callStarted(_ app: CallApp, context: Context) -> CallStart {
+        waiting = nil
         if let recording, recording == app, endedAt != nil {
             endedAt = nil
             return .resume
         }
         watching = nil
-        guard context.canStart else { return .ignore }
+        guard context.canStart else {
+            if app != recording, app.bundleID != capturedBundleID { waiting = app }
+            return .ignore
+        }
         guard context.enabled, app.muteButton != nil else { return .offer(app) }
         watching = app
         return .watch(app)
@@ -93,6 +104,7 @@ struct CallAutoRecording {
     }
 
     mutating func callEnded(at now: Date) -> CallEnd {
+        waiting = nil
         if watching != nil {
             watching = nil
             return .stopWatching
@@ -119,8 +131,14 @@ struct CallAutoRecording {
 
     /// The recording finished, however it finished — Stop, the window closing, the stop
     /// time — or never started.
-    mutating func recordingEnded() {
+    @discardableResult
+    mutating func recordingEnded(context: Context? = nil) -> CallStart {
         recording = nil
+        capturedBundleID = nil
         endedAt = nil
+        watching = nil
+        defer { waiting = nil }
+        guard let waiting, let context, context.canStart else { return .ignore }
+        return callStarted(waiting, context: context)
     }
 }

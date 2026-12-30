@@ -242,6 +242,9 @@
   saving, is never started over or stopped. The decisions are `CallAutoRecording`, pure
   state the controller feeds, and are tested without a call. Turning the switch on
   mid-call applies from the next call; off while looking hands the call to the offer.
+  If a different call starts while the recorder is busy and is still active
+  when it becomes free, the app checks the current settings and offers or
+  watches that call. Stopping a recording does not restart the same call.
 - A new install opens on the welcome window, once (`Preferences.welcomed`), and Help
   brings it back. Three steps: permissions, on-device engines and speaker recognition,
   and what happens after a call. Screen Recording and Microphone must be granted before
