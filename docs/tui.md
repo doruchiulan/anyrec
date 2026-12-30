@@ -8,6 +8,9 @@ The setup screen, pickers and meters that `anyrec` opens when it gets no argumen
   screen is already blank by then, so the wait reads as a hung, black terminal.
   The first `AudioDevices.inputs()` cold-starts AVFoundation and has been measured
   at 2.5 s, which is why it happens before raw mode.
+- Setup draws on entry, after each key or picker return, and when the terminal
+  changes size. It polls for keys every 100 ms but redraws only about once a
+  second while idle so the speaker count stays current.
 - Child processes must not inherit the terminal's stdin while raw mode is on —
   ffmpeg is run with `-nostdin` and `/dev/null` for exactly this reason.
 - The TUI is keyboard-only. Alternate scroll is turned off on entry (`?1007l`)
