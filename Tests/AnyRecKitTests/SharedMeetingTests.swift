@@ -141,6 +141,44 @@ struct SharedMeetingTests {
         #expect(!text.contains("Private diagnostic"))
     }
 
+    private func source(_ engine: String, _ text: String) -> Transcript {
+        Transcript(utterances: [.init(start: 1, end: 2, text: text, speaker: .me)], language: "en", engine: engine,
+                   notes: ["Private diagnostic"])
+    }
+
+    @Test("the selected and compared sources are shared, newest first; an earlier version stays in the owner's history")
+    func earlierSourcesStayWithTheOwner() throws {
+        let f = try Fixture()
+        defer { f.clean() }
+        try TranscriptStore.publish(source("parakeet", "Monday"), voices: nil, in: f.source,
+                                    compared: [source("openai", "Mon day"), source("whisper", "Munday")])
+        for version in TranscriptStore.sources(in: f.source) where version.role == .compared {
+            let written = Date(timeIntervalSince1970: version.engine == "whisper" ? 200 : 100)
+            try FileManager.default.setAttributes([.modificationDate: written], ofItemAtPath: version.url.path)
+        }
+        #expect(TranscriptStore.sources(in: f.source).map(\.role) == [.selected, .compared, .compared, .earlier])
+        let shared = SharedSource.all(in: f.source)
+        #expect(shared.map(\.engine) == ["parakeet", "whisper", "openai"])
+        #expect(shared.map(\.compared) == [false, true, true])
+        #expect(shared.flatMap(\.transcript.utterances).map(\.text) == ["Monday", "Munday", "Mon day"])
+        #expect(shared.allSatisfy { $0.transcript.notes.isEmpty })
+    }
+
+    @Test("a recording older than selections shares only its newest plainly named transcript")
+    func sourcesWithoutASelection() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for (name, engine, age) in [("transcript-whisper", "whisper", 100.0), ("transcript-parakeet", "parakeet", 200.0),
+                                    ("transcript-openai-\(UUID().uuidString)", "openai", 300.0)] {
+            let file = directory.appendingPathComponent(name + ".json")
+            try JSONEncoder().encode(source(engine, engine)).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: age)], ofItemAtPath: file.path)
+        }
+        #expect(SharedSource.all(in: directory).map(\.engine) == ["parakeet"])
+        #expect(TranscriptStore.sources(in: directory).map(\.engine) == ["parakeet", "openai", "whisper"])
+    }
+
     @Test("a meeting published before tracks were shared reads as it always did")
     func olderManifest() throws {
         let json = #"{"id":"\#(UUID().uuidString)","title":"Old","started":0,"audioOnly":true,"mediaStamp":"1/2","transcript":{"utterances":[{"start":0,"end":4,"text":"Hi","speaker":{"named":{"_0":"Alex"}}}],"engine":"shared","notes":[]}}"#

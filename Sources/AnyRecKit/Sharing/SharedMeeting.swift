@@ -273,10 +273,9 @@ public struct SharedSource: Codable, Equatable, Sendable {
     /// The selected transcript and the ones it was compared with. Earlier versions, which
     /// the owner replaced, stay with the owner.
     static func all(in source: URL) -> [SharedSource] {
-        TranscriptStore.sources(in: source).compactMap { version in
-            guard version.role != .earlier, let transcript = Transcript.read(version.url) else { return nil }
-            return SharedSource(engine: version.engine, written: version.written, compared: version.role == .compared,
-                                transcript: Transcript(utterances: transcript.utterances, language: transcript.language, engine: version.engine))
+        TranscriptStore.sources(in: source, roles: [.selected, .compared]) { version, transcript in
+            SharedSource(engine: version.engine, written: version.written, compared: version.role == .compared,
+                         transcript: Transcript(utterances: transcript.utterances, language: transcript.language, engine: version.engine))
         }
     }
 }

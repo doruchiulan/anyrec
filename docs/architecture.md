@@ -113,6 +113,7 @@ second one for "UI-common" code.
 | `OutputPlan.swift` | The recording folder and the track paths. |
 | `Transcription/Transcript.swift` | `Utterance`, turn folding, Markdown and SRT rendering. The tested part. |
 | `Transcription/TranscriptStore.swift` | Publishes sources and layers, selects them, migrates older generations when changed, and renders Markdown and SRT. |
+| `Transcription/TranscriptSources.swift` | Lists the engines' source transcripts by role: every version for the history, the selected and compared ones for sharing. |
 | `Transcription/TranscriptLayers.swift` | `SpeakerLayer`, `WordingLayer` and `RecordingTranscript`, the transcript as it reads now — what every interface shows. |
 | `Transcription/TranscriptionService.swift` | Builds the mix, finds the speech, picks the engine, labels the result. |
 | `Transcription/AudioMix.swift` | Sums the two tracks into the single file the engines transcribe. |

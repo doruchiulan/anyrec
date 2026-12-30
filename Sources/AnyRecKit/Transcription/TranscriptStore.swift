@@ -89,37 +89,6 @@ public enum TranscriptStore {
 
     // MARK: - Sources
 
-    /// One transcript an engine wrote for this recording, for showing older versions.
-    public struct SourceVersion: Sendable, Equatable, Identifiable {
-        public enum Role: Sendable, Equatable { case selected, compared, earlier }
-        public let url: URL
-        public let engine: String
-        public let written: Date
-        public let role: Role
-        public var id: URL { url }
-    }
-
-    /// Every source transcript in the folder — the selected one, the engines it was
-    /// compared with, and every earlier version — newest first within each role. Older
-    /// generations' transcripts are earlier versions too.
-    public static func sources(in directory: URL) -> [SourceVersion] {
-        let directory = OutputPlan(directory: directory).directory
-        let selection = selection(in: directory)
-        let selected = activeTranscript(in: directory)?.lastPathComponent
-        let compared = Set(selection?.compared ?? [])
-        let files = RecordingLayout(directory: directory).files(in: .transcripts)
-        let versions = files.filter { $0.lastPathComponent.hasPrefix("transcript-") && $0.pathExtension == "json" }
-            .compactMap { url -> SourceVersion? in
-                guard let transcript = Transcript.read(url) else { return nil }
-                let name = url.lastPathComponent
-                let role: SourceVersion.Role = name == selected ? .selected : compared.contains(name) ? .compared : .earlier
-                return SourceVersion(url: url, engine: transcript.engine,
-                                     written: modified(url), role: role)
-            }
-        let rank: (SourceVersion.Role) -> Int = { $0 == .selected ? 0 : $0 == .compared ? 1 : 2 }
-        return versions.sorted { (rank($0.role), $1.written) < (rank($1.role), $0.written) }
-    }
-
     /// Publishes one engine run: the primary source, the other engines' sources it may be
     /// compared with, and a speakers layer with `voices`, then selects them together. The
     /// previous selection stays on disk; its summary does not follow, since it describes
@@ -342,7 +311,7 @@ public enum TranscriptStore {
         try JSONEncoder().encode(value).write(to: url, options: .atomic)
     }
 
-    private static func modified(_ url: URL) -> Date { revision(of: [url]) ?? .distantPast }
+    static func modified(_ url: URL) -> Date { revision(of: [url]) ?? .distantPast }
 
     private static func save(_ selection: Selection, in directory: URL) throws {
         try JSONEncoder().encode(selection)
