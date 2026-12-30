@@ -14,13 +14,14 @@ struct VoiceLibraryUnreadableFileTests {
         try VoiceLibrary(people: [.init(name: "Bob", prints: [[1, 0]])]).save(to: directory)
         // A person this build cannot decode: edited by hand, or written in a later shape.
         let alex = directory.appendingPathComponent("Alex.json")
-        try Data(#"{"name":"Alex","prints":"see backup","isOwner":true}"#.utf8).write(to: alex)
+        let unreadable = Data(#"{"name":"Alex","prints":"see backup","isOwner":true}"#.utf8)
+        try unreadable.write(to: alex)
 
         var library = VoiceLibrary.load(from: directory)
         #expect(library.people.map(\.name) == ["Bob"], "the unreadable person is left out on load")
         _ = library.addPerson(named: "Carol")
         try library.save(to: directory)
 
-        #expect(FileManager.default.fileExists(atPath: alex.path), "Alex.json was deleted by a save that had nothing to do with Alex")
+        #expect((try? Data(contentsOf: alex)) == unreadable, "Alex.json was deleted or changed by a save that had nothing to do with Alex")
     }
 }
