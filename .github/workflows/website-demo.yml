@@ -2,10 +2,14 @@ name: Website demo
 on: pull_request
 permissions:
   contents: read
+concurrency:
+  group: website-demo-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   website-demo:
     name: Compile website demo
     runs-on: macos-26
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -30,6 +34,20 @@ jobs:
             esac
           done < "$files"
           echo "skip=true" >> "$GITHUB_OUTPUT"
+      - name: Compute Swift toolchain key
+        id: swift
+        if: steps.inputs.outputs.skip != 'true'
+        run: echo "hash=$(swift --version | shasum -a 256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Cache SwiftPM build
+        if: steps.inputs.outputs.skip != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .build
+            ~/Library/Caches/org.swift.swiftpm
+          key: website-demo-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: |
+            website-demo-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
       - name: Compile the website demo scenes
         if: steps.inputs.outputs.skip != 'true'
         run: swift build --product AnyRecBar -Xswiftc -DANYREC_WEBSITE_DEMO

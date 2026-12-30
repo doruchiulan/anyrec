@@ -10,7 +10,9 @@ notarizes both products, verifies the extracted downloads, and publishes:
 - `SHA256SUMS`: checksums of both downloads.
 - `appcast.xml` points Sparkle at the signed DMG.
 
-The workflow uses GitHub's `macos-26` runner and its default Xcode. See the
+The workflow uses GitHub's `macos-26` runner and its default Xcode. It caches SwiftPM
+checkouts and binary artifacts by `Package.swift` and `Package.resolved` while still
+compiling release binaries from source. See the
 [runner image inventory](https://github.com/actions/runner-images) for available tools.
 
 ## One-time setup
