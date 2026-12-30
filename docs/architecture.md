@@ -24,7 +24,11 @@ rather bring a key than a model — with OpenAI's API.
 
 ## Tech stack
 
-- Swift 6 (language mode 5), SwiftPM
+- Swift 6 (language mode 5), SwiftPM. Commit the root `Package.resolved` so new
+  worktrees and CI can reuse the selected revisions. For a dependency update,
+  run `swift package update <package>`, review the lockfile diff and run
+  `swift test --force-resolved-versions`. Keep the pins compatible with the
+  Swift tools version in `Package.swift`.
 - ScreenCaptureKit — capture; AVFoundation — encoding
 - swift-argument-parser — CLI
 - AppKit `NSStatusItem` with a SwiftUI panel — the menu bar helper
