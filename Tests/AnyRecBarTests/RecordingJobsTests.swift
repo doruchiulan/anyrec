@@ -24,8 +24,8 @@ struct RecordingJobsTests {
         controller.recordingSaved(try saved(second), configuration: configuration(second))
         #expect(controller.canStart)
         #expect(jobs.items[second.directory]?.stage == .queued)
-        #expect(controller.processingMessage(for: first.directory) == "Processing first")
-        #expect(controller.processingMessage(for: second.directory) == "Waiting to process…")
+        #expect(controller.processingMessage(for: RecordingLibrary.entry(at: first.directory)) == "Processing first")
+        #expect(controller.processingMessage(for: RecordingLibrary.entry(at: second.directory)) == "Waiting to process…")
         await worker.release(first.directory)
         try await until { jobs.items[second.directory]?.stage == .transcribing }
         await worker.lateProgress(first.directory)

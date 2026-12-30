@@ -434,13 +434,16 @@ final class RecordingController {
         summarizing.union(processing.working)
     }
 
-    func processingMessage(for directory: URL) -> String? {
+    func processingMessage(for entry: LibraryEntry) -> String? {
+        let directory = entry.directory
         if summarizing.contains(directory) { return "Writing summary…" }
         if let item = processing.items[directory] {
             if item.isWorking { return item.message }
             if let issue = item.result?.issue { return issue }
         }
-        if TranscriptStore.noSpeechDetected(in: directory) { return "No speech detected." }
+        /// A job's outcome reaches the disk before the library is read again.
+        if entry.noSpeechDetected || processing.items[directory] != nil,
+           TranscriptStore.noSpeechDetected(in: directory) { return "No speech detected." }
         return summaryFailures[directory]
     }
 

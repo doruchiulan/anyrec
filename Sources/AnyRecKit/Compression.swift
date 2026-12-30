@@ -49,12 +49,23 @@ public enum Compression {
     /// back), and not done before. Older folders that keep `screen.mov` beside `call.mp4`
     /// are left as they are.
     public static func candidate(in directory: URL) -> URL? {
-        guard let info = RecordingInfo.read(directory), !info.audioOnly, !info.compressed, info.imported == nil,
+        guard let info = RecordingInfo.read(directory), mayCompress(info),
               !FileManager.default.fileExists(atPath: OutputPlan(directory: directory).screen.path),
               let merged = RecordingMedia.merged(in: directory, info: info),
               merged.pathExtension == "mp4"
         else { return nil }
         return merged
+    }
+
+    /// The same answer for a recording the library has loaded, without touching the disk when
+    /// its `recording.json` already ruled it out: none of those facts is ever undone.
+    public static func candidate(for entry: LibraryEntry) -> URL? {
+        if let info = entry.info, !mayCompress(info) { return nil }
+        return candidate(in: entry.directory)
+    }
+
+    private static func mayCompress(_ info: RecordingInfo) -> Bool {
+        !info.audioOnly && !info.compressed && info.imported == nil
     }
 
     /// A third of the cores, at least two. At utility priority with four threads, three
