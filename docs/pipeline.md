@@ -113,7 +113,9 @@ and [TranscriptLayers](../Sources/AnyRecKit/Transcription/TranscriptLayers.swift
 and render the layers. [SummaryPass](../Sources/AnyRecKit/Session/SummaryPass.swift)
 writes the summary.
 [TranscriptTranslation](../Sources/AnyRecKit/Transcription/TranscriptTranslation.swift)
-translates the current transcript batch by batch. A cancelled pass returns
+translates the current transcript in batches, as many at once as the review. When a
+batch fails, no more are sent. The finished ones stay in memory, for that transcript,
+language and provider only, so trying again sends the rest. A cancelled pass returns
 `TranscriptOutcome.cancelled`: whisper stops through its abort callback, Parakeet and
 OpenAI at their next step, a provider's process on SIGTERM, and nothing is published after
 the stop. What was published before it (the engine's transcript, when review was running)
