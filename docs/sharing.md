@@ -45,7 +45,10 @@ Sync and shared meetings. The code is in `Sources/AnyRecKit/Sharing` and `Source
   again from the original — small files rewritten only where their contents differ, the
   recording copied only when missing or the wrong size — and records `restored`.
 - File → Share Files… prepares playable media with captions and metadata through
-  `RecordingShare.prepare`. Toolbar Share sends the finished summary through Slack.
+  `RecordingShare.prepare`. Only a selected summary goes with the transcript.
+  Regeneration removes the old `Summary.md` rendering and keeps the original
+  summary data. Share also skips leftover Markdown in older folders.
+  Toolbar Share sends the finished summary through Slack.
 - A synced meeting is everything its page needs, and opens in the same page as one's own
   (`LibraryEntry.shared`, built by `SharedMeeting.entry(in:)` from `Meeting.json` alone), read
   only: no desk writes (`SpeakerDesk.readOnly`), no summary, ticks or regeneration, and

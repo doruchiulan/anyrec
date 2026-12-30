@@ -43,6 +43,15 @@ struct RecordingShareTests {
         return (root, directory)
     }
 
+    @Test("Share omits leftover summary text when the selected transcript has no summary")
+    func staleSummary() async throws {
+        let (root, directory) = try recording()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "Old decisions".write(to: directory.appendingPathComponent("Summary.md"), atomically: true, encoding: .utf8)
+        let shared = try await RecordingShare.prepare(directory, ffmpeg: nil)
+        #expect(shared.files.map(\.lastPathComponent) == [mergedName, "Transcript.md"])
+    }
+
     @Test("The shared video carries the transcript as captions and the title, frame for frame, and the original is untouched")
     func captionsAndTitle() async throws {
         let (root, directory) = try recording()
