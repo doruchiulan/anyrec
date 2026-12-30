@@ -36,7 +36,6 @@ public enum TranscriptStore {
     }
 
     public static func selection(in directory: URL) -> Selection? {
-        let directory = OutputPlan(directory: directory).directory
         let layout = RecordingLayout(directory: directory)
         guard let data = try? Data(contentsOf: layout.selection),
             let selection = try? JSONDecoder().decode(Selection.self, from: data),
@@ -49,9 +48,8 @@ public enum TranscriptStore {
     /// The selected source; for recordings older than selections, the newest transcript
     /// file that is not an uncommitted generation.
     public static func activeTranscript(in directory: URL) -> URL? {
-        let directory = OutputPlan(directory: directory).directory
         let layout = RecordingLayout(directory: directory)
-        if let selection = selection(in: directory) { return layout.readURL(selection.transcript) }
+        if let selection = selection(in: layout.directory) { return layout.readURL(selection.transcript) }
         return layout.files(in: .transcripts).filter {
             $0.lastPathComponent.hasPrefix("transcript-") && $0.pathExtension == "json"
                 && UUID(uuidString: String($0.deletingPathExtension().lastPathComponent.suffix(36))) == nil
@@ -61,21 +59,20 @@ public enum TranscriptStore {
 
     /// Every file the current transcript is made of, for knowing when it last changed.
     public static func layerFiles(in directory: URL) -> [URL] {
-        let directory = OutputPlan(directory: directory).directory
-        guard let selection = selection(in: directory) else {
-            return [activeTranscript(in: directory), RecordingLayout(directory: directory).readURL(RecordingVoices.fileName)]
+        let layout = RecordingLayout(directory: directory)
+        guard let selection = selection(in: layout.directory) else {
+            return [activeTranscript(in: layout.directory), layout.readURL(RecordingVoices.fileName)]
                 .compactMap { $0 }
         }
         return [selection.transcript, selection.voices, selection.speakers, selection.wording, selection.summary]
-            .compactMap { $0 }.map(RecordingLayout(directory: directory).readURL)
+            .compactMap { $0 }.map(layout.readURL)
     }
 
     public static func activeSummary(in directory: URL) -> URL? {
-        let directory = OutputPlan(directory: directory).directory
         let layout = RecordingLayout(directory: directory)
-        if let selection = selection(in: directory) { return selection.summary.map(layout.readURL) }
+        if let selection = selection(in: layout.directory) { return selection.summary.map(layout.readURL) }
         let files = layout.files(in: .transcripts)
-        let engine = activeTranscript(in: directory).flatMap(Transcript.read)?.engine
+        let engine = activeTranscript(in: layout.directory).flatMap(Transcript.read)?.engine
         return files.filter { file in
             let matches = engine.map { file.deletingPathExtension().lastPathComponent == "summary-\($0)" } ?? true
             return file.lastPathComponent.hasPrefix("summary-") && matches
@@ -127,7 +124,8 @@ public enum TranscriptStore {
     @discardableResult
     public static func publish(_ transcript: Transcript, voices: RecordingVoices?, in directory: URL,
                                compared others: [Transcript] = []) throws -> [URL] {
-        let directory = OutputPlan(directory: directory).directory
+        let layout = RecordingLayout(directory: directory)
+        let directory = layout.directory
         try pinSelection(in: directory)
         var written: [URL] = []
         var published = false
@@ -135,7 +133,7 @@ public enum TranscriptStore {
 
         let source = try writeSource(transcript, in: directory, written: &written)
         let compared = try others.map { try writeSource($0, in: directory, written: &written).lastPathComponent }
-        let speakers = RecordingLayout(directory: directory).writeURL("speakers-\(UUID().uuidString).json")
+        let speakers = layout.writeURL("speakers-\(UUID().uuidString).json")
         try encode(SpeakerLayer(source: source.lastPathComponent, lineCount: transcript.utterances.count, voices: voices),
                    to: speakers)
         written.append(speakers)
@@ -162,13 +160,13 @@ public enum TranscriptStore {
     /// source it was made from is still selected.
     @discardableResult
     public static func publishWording(_ wording: WordingLayer, voices: RecordingVoices?, speakers: [Speaker]? = nil, in directory: URL) throws -> [URL] {
-        let directory = OutputPlan(directory: directory).directory
+        let layout = RecordingLayout(directory: directory)
+        let directory = layout.directory
         guard var selection = selection(in: directory), selection.transcript == wording.source,
               let current = RecordingTranscript.read(in: directory) else { return [] }
         var written: [URL] = []
         var published = false
         defer { if !published { for file in written { try? FileManager.default.removeItem(at: file) } } }
-        let layout = RecordingLayout(directory: directory)
         let wordingURL = layout.writeURL("wording-\(UUID().uuidString).json")
         try encode(wording, to: wordingURL)
         written.append(wordingURL)
@@ -194,14 +192,15 @@ public enum TranscriptStore {
     public static func updateSpeakers(
         in directory: URL, _ change: (inout SpeakerLayer, RecordingTranscript) throws -> Void
     ) throws -> [URL] {
-        let directory = OutputPlan(directory: directory).directory
+        let layout = RecordingLayout(directory: directory)
+        let directory = layout.directory
         try migrateToLayers(in: directory)
         guard let selection = selection(in: directory), let name = selection.speakers,
               let current = RecordingTranscript.read(in: directory), var layer = current.speakers else {
             throw TranscriptionError.engineFailed(engine: "transcript", log: "This recording's transcript could not be read.")
         }
         try change(&layer, current)
-        try encode(layer, to: RecordingLayout(directory: directory).writeURL(name))
+        try encode(layer, to: layout.writeURL(name))
         return try render(in: directory)
     }
 
@@ -254,7 +253,7 @@ public enum TranscriptStore {
     /// the JSON is the truth. Subtitles are not kept; `srt(in:)` renders them on demand.
     @discardableResult
     public static func render(in directory: URL) throws -> [URL] {
-        let directory = OutputPlan(directory: directory).directory
+        let directory = RecordingLayout(directory: directory).directory
         guard let current = RecordingTranscript.read(in: directory) else { return [] }
         var written: [URL] = []
         let files = try renderFiles(current.named, in: directory, written: &written)
@@ -325,9 +324,10 @@ public enum TranscriptStore {
     /// A recording older than selections gets one pointing at what it already has, so a
     /// regeneration can never make its transcript, voices or summary unreachable.
     static func pinSelection(in directory: URL) throws {
-        let directory = OutputPlan(directory: directory).directory
+        let layout = RecordingLayout(directory: directory)
+        let directory = layout.directory
         guard selection(in: directory) == nil, let transcript = activeTranscript(in: directory) else { return }
-        let voices = RecordingLayout(directory: directory).readURL(RecordingVoices.fileName)
+        let voices = layout.readURL(RecordingVoices.fileName)
         try save(Selection(transcript: transcript.lastPathComponent,
                            voices: FileManager.default.fileExists(atPath: voices.path) ? voices.lastPathComponent : nil,
                            summary: activeSummary(in: directory)?.lastPathComponent), in: directory)

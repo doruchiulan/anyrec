@@ -262,13 +262,13 @@ public struct RecordingSpeakers: Sendable {
     }
 
     public static func read(in directory: URL, library: VoiceLibrary = VoiceLibrary.load()) -> RecordingSpeakers? {
-        read(in: directory, library: library, participants: CallParticipants.read(in: OutputPlan(directory: directory).directory))
+        read(in: directory, library: library, participants: CallParticipants.read(in: directory))
     }
 
     /// With the call window's polls already read: they do not change once the call is over,
     /// and decoding them is most of a read on a long call.
     public static func read(in directory: URL, library: VoiceLibrary = VoiceLibrary.load(), participants: CallParticipants?) -> RecordingSpeakers? {
-        let directory = OutputPlan(directory: directory).directory
+        let directory = RecordingLayout(directory: directory).directory
         guard let current = RecordingTranscript.read(in: directory) else { return nil }
         var speakers = build(lines: current.transcript.utterances, voices: current.voices,
                              suggestions: current.wording?.suggestions ?? current.legacyReview?.suggestions ?? [],
