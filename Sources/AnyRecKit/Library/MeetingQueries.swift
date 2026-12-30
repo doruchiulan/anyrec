@@ -5,7 +5,7 @@ extension MeetingReader {
         try validatePage(offset: offset, limit: limit)
         var matches: [MeetingDetails] = []
         var skipped = 0
-        for directory in try directories() {
+        for directory in try directories(in: filter) {
             try Task.checkCancellation()
             let meeting = try snapshot(directory.lastPathComponent).details
             guard filter.matches(meeting) else { continue }
@@ -72,7 +72,7 @@ extension MeetingReader {
         var hits: [MeetingSearchHit] = []
         var warnings: [String] = []
         var skipped = 0
-        for directory in try directories() {
+        for directory in try directories(in: filter) {
             try Task.checkCancellation()
             let data = try snapshot(directory.lastPathComponent)
             warnings += data.warnings.map { "\(directory.lastPathComponent): \($0)" }

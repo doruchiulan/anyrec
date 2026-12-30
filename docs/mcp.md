@@ -77,6 +77,11 @@ with timezone. Search accepts the same participant and date filters. Its require
 search. Optional `scope` is `all`, `title`, `transcript`, `participants` or `summary`.
 Transcript search hits include passage start/end seconds and a line index.
 
+The server checks `after`/`before` before it opens a meeting's transcript, so a
+search warns only about meetings in the range. A meeting with neither a readable
+start time nor a date in its folder name is always opened and can still warn.
+Its folder's creation date decides whether it is in the range.
+
 Listing and search accept `offset` and `limit`, defaulting to 0 and 25, with at
 most 100 results per page. Search pages count matches, not meetings. Transcript
 pages default to 100 passages, with at most 200. Optional `start`/`end` seconds
