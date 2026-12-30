@@ -94,7 +94,7 @@ final class RecordingController {
     var compressesRecordings = Preferences.compressesRecordings {
         didSet {
             Preferences.compressesRecordings = compressesRecordings
-            if !compressesRecordings { compressor.stop() }
+            if oldValue != compressesRecordings { compressor.settingChanged() }
         }
     }
     /// Owned here, like the jobs, so it outlives every window.
