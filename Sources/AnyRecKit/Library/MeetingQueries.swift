@@ -71,19 +71,49 @@ extension MeetingReader {
         }
         var hits: [MeetingSearchHit] = []
         var warnings: [String] = []
-        var skipped = 0
+        var remaining = offset
+        let locale = Locale(identifier: "en_US_POSIX")
         for directory in try directories() {
             try Task.checkCancellation()
             let data = try snapshot(directory.lastPathComponent)
             warnings += data.warnings.map { "\(directory.lastPathComponent): \($0)" }
-            guard filter.matches(data.details) else { continue }
-            for hit in data.hits(query: query, scope: scope) {
-                if skipped < offset { skipped += 1; continue }
-                if hits.count == limit { return MeetingPage(items: hits, nextOffset: offset + hits.count, warnings: warnings) }
-                hits.append(hit)
+            let meeting = data.details
+            guard filter.matches(meeting) else { continue }
+
+            func collect(_ field: String, _ text: String, lineIndex: Int? = nil) -> MeetingPage<MeetingSearchHit>? {
+                guard let match = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive],
+                                             locale: locale) else { return nil }
+                if remaining > 0 { remaining -= 1; return nil }
+                if hits.count == limit {
+                    return MeetingPage(items: hits, nextOffset: offset + hits.count, warnings: warnings)
+                }
+                let line = lineIndex.flatMap { data.transcript?.utterances[$0] }
+                hits.append(MeetingSearchHit(meetingID: meeting.id, title: meeting.title, field: field,
+                    excerpt: excerpt(text, at: match.lowerBound), start: line?.start, end: line?.end,
+                    speaker: line.map { data.name(for: $0.speaker) ?? $0.speaker.label }, lineIndex: lineIndex))
+                return nil
+            }
+
+            if scope == "all" || scope == "title", let page = collect("title", meeting.title) { return page }
+            if scope == "all" || scope == "participants",
+               let page = collect("participants", meeting.participantNames.joined(separator: ", ")) { return page }
+            if scope == "all" || scope == "summary" {
+                let text = data.summary?.named(data.voices?.names ?? [:]).markdown ?? data.summaryMarkdown
+                if let text, let page = collect("summary", text) { return page }
+            }
+            if scope == "all" || scope == "transcript" {
+                for (index, line) in (data.transcript?.utterances ?? []).enumerated() {
+                    if let page = collect("transcript", line.text, lineIndex: index) { return page }
+                }
             }
         }
         return MeetingPage(items: hits, nextOffset: nil, warnings: warnings)
+    }
+
+    private func excerpt(_ text: String, at match: String.Index) -> String {
+        let start = text.index(match, offsetBy: -100, limitedBy: text.startIndex) ?? text.startIndex
+        let end = text.index(start, offsetBy: 400, limitedBy: text.endIndex) ?? text.endIndex
+        return (start > text.startIndex ? "…" : "") + String(text[start..<end]) + (end < text.endIndex ? "…" : "")
     }
 
     private func validatePage(offset: Int, limit: Int, maximum: Int = 100) throws {
@@ -100,34 +130,5 @@ extension MeetingSnapshot {
         case .named(let name): name
         default: nil
         }
-    }
-
-    func hits(query: String, scope: String) -> [MeetingSearchHit] {
-        var hits: [MeetingSearchHit] = []
-        let meeting = details
-        let fields = [("title", meeting.title), ("participants", participants.names.joined(separator: ", ")),
-                      ("summary", summary?.named(voices?.names ?? [:]).markdown ?? summaryMarkdown ?? "")]
-        for (field, text) in fields where scope == "all" || scope == field {
-            if text.meetingContains(query) {
-                hits.append(MeetingSearchHit(meetingID: meeting.id, title: meeting.title, field: field,
-                    excerpt: excerpt(text, query: query), start: nil, end: nil, speaker: nil, lineIndex: nil))
-            }
-        }
-        if scope == "all" || scope == "transcript" {
-            for (index, line) in (transcript?.utterances ?? []).enumerated() where line.text.meetingContains(query) {
-                hits.append(MeetingSearchHit(meetingID: meeting.id, title: meeting.title, field: "transcript",
-                    excerpt: excerpt(line.text, query: query), start: line.start, end: line.end,
-                    speaker: name(for: line.speaker) ?? line.speaker.label, lineIndex: index))
-            }
-        }
-        return hits
-    }
-
-    private func excerpt(_ text: String, query: String) -> String {
-        guard let match = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive],
-                                     locale: Locale(identifier: "en_US_POSIX")) else { return String(text.prefix(400)) }
-        let start = text.index(match.lowerBound, offsetBy: -100, limitedBy: text.startIndex) ?? text.startIndex
-        let end = text.index(start, offsetBy: 400, limitedBy: text.endIndex) ?? text.endIndex
-        return (start > text.startIndex ? "…" : "") + String(text[start..<end]) + (end < text.endIndex ? "…" : "")
     }
 }

@@ -43,6 +43,23 @@ struct MeetingReaderTests {
         #expect(second.items.first?.field == "transcript" && second.nextOffset == nil)
     }
 
+    @Test("Search counts each field once and keeps transcript positions across page boundaries")
+    func searchPages() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let reader = try MeetingReader(root: fixture.root)
+        let first = try reader.search("a", limit: 3)
+        #expect(first.items.map(\.field) == ["title", "participants", "summary"])
+        #expect(first.nextOffset == 3)
+        let next = try reader.search("a", offset: 3, limit: 1)
+        let hit = try #require(next.items.first)
+        #expect(hit.lineIndex == 0 && hit.start == 0 && hit.end == 5)
+        #expect(hit.speaker == "Alex" && hit.excerpt == "Ședință about shipping.")
+        #expect(next.items.count == 1 && next.nextOffset == 4)
+        let pastEnd = try reader.search("a", offset: Int.max)
+        #expect(pastEnd.items.isEmpty && pastEnd.nextOffset == nil)
+    }
+
     @Test("Listing and transcript pagination respect filters and return stable line indices")
     func pages() throws {
         let fixture = try Fixture()
