@@ -155,15 +155,15 @@ enum SpeakerPrompt {
 
     private static func report(_ written: [URL], in folder: URL) {
         print("")
-        print(listing(in: folder))
+        print(listing(RecordingSpeakers.read(in: folder)))
         for url in written where url.pathExtension == "md" { print("  Wrote \(url.path)") }
         let library = VoiceLibrary.load()
         print("  Remembered: \(library.names.joined(separator: ", ")).")
     }
 
     /// Every speaker with how it was named and its first clip.
-    static func listing(in folder: URL) -> String {
-        guard let speakers = RecordingSpeakers.read(in: folder) else { return "" }
+    static func listing(_ speakers: RecordingSpeakers?) -> String {
+        guard let speakers else { return "" }
         return speakers.rows.filter(\.nameable).map { row in
             let letter: String? = if case .voice(let letter) = row.speaker, row.name != nil { letter } else { nil }
             var lines = ["  \(row.label)\(letter.map { " (Speaker \($0))" } ?? "") — \(basis(row.basis))"]
