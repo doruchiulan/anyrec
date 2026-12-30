@@ -78,8 +78,10 @@ search. Optional `scope` is `all`, `title`, `transcript`, `participants` or `sum
 Transcript search hits include passage start/end seconds and a line index.
 
 Listing and search accept `offset` and `limit`, defaulting to 0 and 25, with at
-most 100 results per page. Search pages count matches, not meetings. Transcript
-pages default to 100 passages, with at most 200. Optional `start`/`end` seconds
+most 100 results per page. Search counts one match per title, participant list,
+summary or transcript line, in that order within each meeting. It builds excerpts
+only for the requested page and stops at the first extra match to set `nextOffset`.
+Transcript pages default to 100 passages, with at most 200. Optional `start`/`end` seconds
 filter overlapping passages before pagination. Follow `nextOffset` until absent.
 Results are capped at 1 MiB and individual source files at 64 MiB; oversized
 results return an error rather than silently dropping text.
