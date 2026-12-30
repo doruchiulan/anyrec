@@ -109,14 +109,13 @@ public struct RecordingTranscript: Sendable {
     }
 
     public static func read(in directory: URL) -> RecordingTranscript? {
-        let directory = OutputPlan(directory: directory).directory
-        guard let selection = TranscriptStore.selection(in: directory) else {
-            guard let url = TranscriptStore.activeTranscript(in: directory), let transcript = Transcript.read(url) else { return nil }
+        let layout = RecordingLayout(directory: directory)
+        guard let selection = TranscriptStore.selection(in: layout.directory) else {
+            guard let url = TranscriptStore.activeTranscript(in: layout.directory), let transcript = Transcript.read(url) else { return nil }
             return RecordingTranscript(url: url, transcript: transcript,
-                                       voices: RecordingVoices.read(RecordingLayout(directory: directory).readURL(RecordingVoices.fileName)),
+                                       voices: RecordingVoices.read(layout.readURL(RecordingVoices.fileName)),
                                        speakers: nil, wording: nil, legacyReview: nil, selection: nil)
         }
-        let layout = RecordingLayout(directory: directory)
         let url = layout.readURL(selection.transcript)
         guard let source = Transcript.read(url) else { return nil }
         guard let speakersName = selection.speakers else {
