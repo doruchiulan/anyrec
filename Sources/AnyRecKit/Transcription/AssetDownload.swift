@@ -36,28 +36,15 @@ public enum AssetDownload {
 
     /// The file only appears at its final path once its checksum matches: a half-written
     /// model is worse than no model, because whisper picks the largest one it finds.
+    /// `pauses` are the waits before each automatic retry of a dropped connection.
     public static func fetch(
-        _ asset: Asset, into directory: URL, progress: @escaping @Sendable (Int64) -> Void
+        _ asset: Asset, into directory: URL,
+        pauses: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2), .seconds(4)],
+        progress: @escaping @Sendable (Int64) -> Void
     ) async throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent(asset.name)
-        let observer = Observer(asset: asset, progress: progress)
-        let session = URLSession(configuration: .default, delegate: observer, delegateQueue: nil)
-        let task = session.downloadTask(with: asset.url)
-        let arrived: URL
-        do {
-            arrived = try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
-                    observer.attach(continuation)
-                    task.resume()
-                }
-            } onCancel: {
-                task.cancel()
-            }
-        } catch where Task.isCancelled {
-            throw CancellationError()
-        }
-
+        let arrived = try await ResumableDownload.file(for: asset, pauses: pauses, progress: progress)
         defer { try? FileManager.default.removeItem(at: arrived) }
         guard try digest(of: arrived) == asset.sha256.lowercased() else {
             throw Failure.corrupt(name: asset.name)
@@ -87,64 +74,5 @@ public enum AssetDownload {
             hasher.update(data: chunk)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-}
-
-/// The download is driven by a delegate rather than `URLSession.download(from:)`
-/// because that one reports no progress, and 574 MB with no sign of life reads as a hang.
-private final class Observer: NSObject, URLSessionDownloadDelegate {
-    private let asset: AssetDownload.Asset
-    private let progress: @Sendable (Int64) -> Void
-    private var continuation: CheckedContinuation<URL, Error>?
-    private let lock = NSLock()
-
-    init(asset: AssetDownload.Asset, progress: @escaping @Sendable (Int64) -> Void) {
-        self.asset = asset
-        self.progress = progress
-    }
-
-    func attach(_ continuation: CheckedContinuation<URL, Error>) {
-        lock.withLock { self.continuation = continuation }
-    }
-
-    /// The temporary file is deleted the moment this returns, so it is moved aside
-    /// here and verified afterwards.
-    func urlSession(
-        _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo url: URL
-    ) {
-        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 200
-        guard (200..<300).contains(status) else {
-            return finish(.failure(AssetDownload.Failure.refused(name: asset.name, status: status)))
-        }
-        let held = FileManager.default.temporaryDirectory
-            .appendingPathComponent("anyrec-asset-\(UUID().uuidString)")
-        do {
-            try FileManager.default.moveItem(at: url, to: held)
-            finish(.success(held))
-        } catch {
-            finish(.failure(error))
-        }
-    }
-
-    func urlSession(
-        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytes: Int64,
-        totalBytesWritten written: Int64, totalBytesExpectedToWrite expected: Int64
-    ) {
-        progress(written)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?)
-    {
-        if let error { finish(.failure(error)) }
-        session.finishTasksAndInvalidate()
-    }
-
-    /// Both delegate callbacks fire on a success, and resuming a continuation twice traps.
-    private func finish(_ result: Result<URL, Error>) {
-        lock.lock()
-        let pending = continuation
-        continuation = nil
-        lock.unlock()
-        pending?.resume(with: result)
     }
 }

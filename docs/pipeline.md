@@ -252,6 +252,11 @@ stays selected. A cancelled translation keeps no partial translation.
 - A downloaded model only appears at its final path once its sha256 matches. A
   half-written model is worse than none, because `defaultModel()` picks the largest
   `.bin` it finds and would pick the wreckage.
+- A model or ffmpeg download whose connection drops continues from the bytes already here:
+  four automatic retries over about eight seconds, then the next press. A timeout is not
+  retried, since it has already taken a minute. What there is to continue from is held in
+  memory, so a later launch never resumes by itself. Cancelling or a failed checksum
+  drops it, and a server that will not continue is asked for the whole file.
 - What `apple` covers is said before the recording, not after. It is the one engine
   that can be present, selected, and still have no model for the call — and it fails
   rather than degrades — so the row carries the count, the warning line says whisper
