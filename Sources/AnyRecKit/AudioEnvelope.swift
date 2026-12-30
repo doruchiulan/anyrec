@@ -5,8 +5,6 @@ import Foundation
 /// detection looks for where one rises, and attribution asks which of two is
 /// louder while a line is being said.
 public struct AudioEnvelope: Sendable, Equatable {
-    /// 20 ms frames at 8 kHz. Fine enough that a sound and its echo land in the
-    /// same frame, coarse enough that an hour of audio is a few thousand numbers.
     static let sampleRate = 8_000
     static let frame = 160
     static let frameDuration = Double(frame) / Double(sampleRate)
@@ -57,11 +55,14 @@ public struct AudioEnvelope: Sendable, Equatable {
 
     /// This track with everything outside `spans` silenced.
     public func only(during spans: [Range<TimeInterval>]) -> AudioEnvelope {
-        AudioEnvelope(
-            frames: frames.indices.map { index in
-                let time = Self.time(of: index)
-                return spans.contains { $0.contains(time) } ? frames[index] : 0
-            })
+        let ordered = spans.sorted { $0.lowerBound < $1.lowerBound }
+        var cursor = 0
+        let kept = frames.indices.map { index -> Double in
+            let time = Self.time(of: index)
+            while cursor < ordered.count, ordered[cursor].upperBound <= time { cursor += 1 }
+            return cursor < ordered.count && ordered[cursor].contains(time) ? frames[index] : 0
+        }
+        return AudioEnvelope(frames: kept)
     }
 
     /// Decoding is the cost — tens of seconds for an hour-long track — and a pass reads
@@ -71,8 +72,7 @@ public struct AudioEnvelope: Sendable, Equatable {
     public static func of(_ url: URL, using ffmpeg: String) -> AudioEnvelope? {
         let key = Memo.key(url)
         if let key, let cached = Memo.shared.value(for: key) { return cached }
-        guard let samples = decode(url, using: ffmpeg) else { return nil }
-        let envelope = AudioEnvelope(frames: rms(of: samples))
+        guard let envelope = decode(url, using: ffmpeg) else { return nil }
         if let key { Memo.shared.store(envelope, for: key) }
         return envelope
     }
@@ -113,25 +113,59 @@ public struct AudioEnvelope: Sendable, Equatable {
         }
     }
 
-    static func rms(of samples: [Int16]) -> [Double] {
-        stride(from: 0, to: max(0, samples.count - frame + 1), by: frame).map { start in
-            let window = samples[start..<(start + frame)]
-            return (window.map { Double($0) * Double($0) }.reduce(0, +) / Double(frame)).squareRoot()
+    struct PCMFrames {
+        private var pending = Data()
+        private(set) var frames: [Double] = []
+
+        mutating func append(_ bytes: Data) {
+            let frameBytes = frame * MemoryLayout<Int16>.size
+            pending.append(bytes)
+            let complete = pending.count - pending.count % frameBytes
+            pending.withUnsafeBytes { raw in
+                for start in stride(from: 0, to: complete, by: frameBytes) {
+                    var sum = 0.0
+                    for offset in stride(from: start, to: start + frameBytes, by: MemoryLayout<Int16>.size) {
+                        let value = raw.loadUnaligned(fromByteOffset: offset, as: Int16.self)
+                        let sample = Double(Int16(littleEndian: value))
+                        sum += sample * sample
+                    }
+                    frames.append((sum / Double(frame)).squareRoot())
+                }
+            }
+            pending = Data(pending.dropFirst(complete))
         }
     }
 
-    private static func decode(_ url: URL, using ffmpeg: String) -> [Int16]? {
-        let scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("anyrec-envelope-\(UUID().uuidString).raw")
-        defer { try? FileManager.default.removeItem(at: scratch) }
-
-        let arguments = [
+    private static func decode(_ url: URL, using ffmpeg: String) -> AudioEnvelope? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ffmpeg)
+        process.arguments = [
             "-nostdin", "-v", "error", "-i", url.path,
-            "-ac", "1", "-ar", "\(sampleRate)", "-f", "s16le", scratch.path,
+            "-ac", "1", "-ar", "\(sampleRate)", "-f", "s16le", "pipe:1",
         ]
-        guard let result = try? Shell.run(ffmpeg, arguments), result.succeeded,
-            let data = try? Data(contentsOf: scratch)
-        else { return nil }
-        return data.withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+
+        let reader = output.fileHandleForReading
+        var pcm = PCMFrames()
+        do {
+            // FileHandle can retain each read until the worker's autorelease pool drains.
+            while let chunk = try autoreleasepool(invoking: { try reader.read(upToCount: 64 * 1024) }),
+                !chunk.isEmpty
+            {
+                pcm.append(chunk)
+            }
+        } catch {
+            try? reader.close()
+            if process.isRunning { process.terminate() }
+            process.waitUntilExit()
+            return nil
+        }
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
+        return AudioEnvelope(frames: pcm.frames)
     }
 }

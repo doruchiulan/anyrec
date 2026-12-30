@@ -4,6 +4,11 @@ How the microphone and system audio tracks are aligned, cleaned, levelled and me
 
 ## Rules to keep
 
+- `AudioEnvelope` reads mono 8 kHz PCM from ffmpeg in chunks. Each complete group
+  of 160 samples gives one 20 ms RMS level. A frame can cross a read boundary.
+  Drop the incomplete final frame and cache the levels only after a successful exit.
+  The microphone gate keeps a frame when its start falls in any live span, including
+  the start of the span and excluding its end.
 - The two audio tracks are lined up wherever they are combined or compared, and nowhere
   are the masters rewritten. ScreenCaptureKit stamps `.audio` and `.microphone` buffers
   differently: on a speakerphone Slack call the far end's echo in `microphone.m4a` sat
