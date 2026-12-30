@@ -256,10 +256,7 @@ extension RecordingSpeakers {
     /// People the call window listed who said nothing: no speaker carries their name and
     /// they are not the person recording.
     public var silentPeople: [String] {
-        let carried = rows.compactMap(\.name)
-        return context.roster.filter { name in
-            !context.isOwner(name) && !carried.contains { VoiceLibrary.normalized($0) == VoiceLibrary.normalized(name) }
-                && !context.library.people.contains { person in person.answers(to: name) && carried.contains { person.answers(to: $0) } }
-        }
+        let carried = TakenNames(rows.compactMap(\.name), lookup: context.lookup)
+        return context.roster.filter { !context.isOwner($0) && !carried.contains($0) }
     }
 }

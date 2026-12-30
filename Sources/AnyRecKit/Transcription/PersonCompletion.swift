@@ -131,20 +131,14 @@ extension RecordingSpeakers {
 
     public var lineChoices: LineChoices {
         let speakers = [Speaker.me] + rows.map(\.speaker).filter { $0 != .me && $0 != .others }
-        var taken = speakers.map { label($0) }
-        let answersTaken = { (name: String) in
-            taken.contains { VoiceLibrary.normalized($0) == VoiceLibrary.normalized(name) }
-                || context.library.people.contains { person in
-                    person.answers(to: name) && taken.contains { person.answers(to: $0) }
-                }
-        }
+        var taken = TakenNames(speakers.map { label($0) }, lookup: context.lookup)
         var callNames: [String] = []
-        for name in context.roster where !context.isOwner(name) && !answersTaken(name) {
+        for name in context.roster where !context.isOwner(name) && !taken.contains(name) {
             callNames.append(name)
-            taken.append(name)
+            taken.insert(name)
         }
         let library = context.library.people
-            .filter { !$0.isOwner && !context.isOwner($0.name) && !answersTaken($0.shownName) && !answersTaken($0.name) }
+            .filter { !$0.isOwner && !context.isOwner($0.name) && !taken.contains($0.shownName) && !taken.contains($0.name) }
             .map { PersonSuggestion(savedName: $0.name, shownName: $0.shownName, matched: $0.shownName, exact: false) }
             .sorted { $0.shownName.localizedStandardCompare($1.shownName) == .orderedAscending }
         return LineChoices(speakers: speakers, callNames: callNames, library: library)
