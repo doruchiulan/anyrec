@@ -16,10 +16,13 @@ public struct MeetingSyncState: Codable, Equatable, Sendable {
     /// chosen, and again once disconnected. Files from before kept it as `lastFolder` beside a
     /// separate list of connected `folders`; the first of those stands in when it was never set.
     public fileprivate(set) var location: URL?
+    /// The `PublishBasis` each copy was last published whole from, by its id. Without one a
+    /// copy is published again, so one that cannot be read is no loss.
+    fileprivate var bases: [UUID: String] = [:]
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case copies, publications, location, lastFolder, folders }
+    private enum CodingKeys: String, CodingKey { case copies, publications, location, lastFolder, folders, bases }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -28,12 +31,14 @@ public struct MeetingSyncState: Codable, Equatable, Sendable {
         location = try container.decodeIfPresent(URL.self, forKey: .location)
             ?? container.decodeIfPresent(URL.self, forKey: .lastFolder)
             ?? container.decodeIfPresent([URL].self, forKey: .folders)?.first
+        bases = (try? container.decodeIfPresent([UUID: String].self, forKey: .bases)) ?? [:]
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(publications, forKey: .copies)
         try container.encodeIfPresent(location, forKey: .location)
+        if !bases.isEmpty { try container.encode(bases, forKey: .bases) }
     }
 
     /// A recording's shared copies, the sync location's first.
@@ -49,6 +54,7 @@ public struct MeetingSyncState: Codable, Equatable, Sendable {
     fileprivate mutating func drop(_ source: URL, _ id: UUID) {
         publications[source]?.removeAll { $0.id == id }
         if publications[source]?.isEmpty == true { publications[source] = nil }
+        bases[id] = nil
     }
 }
 
@@ -64,11 +70,14 @@ public struct MeetingSyncSnapshot: Equatable, Sendable {
 
 public actor MeetingSync {
     private let stateFile: URL
+    private let format: Int
     private var state = MeetingSyncState()
     private var loaded = false
     private var cache: [URL: (String, SharedMeeting)] = [:]
-    /// The signature each copy was last published from, by its id.
-    private var published: [UUID: String] = [:]
+    /// The signature each copy was last published from, by its id, with its small files last
+    /// seen to be as published.
+    private var published: [UUID: (signature: String, matched: [String: FileStamp])] = [:]
+    private var surroundings: [String]?
     /// Making a shared copy renders and copies files, off the actor, so the state it reports
     /// is read while it works. One at a time for each recording.
     private var running: [URL: Task<Void, Error>] = [:]
@@ -78,7 +87,12 @@ public actor MeetingSync {
     private var copyFailures: [URL: String] = [:]
     private let fm = FileManager.default
 
-    public init(stateFile: URL) { self.stateFile = stateFile }
+    public init(stateFile: URL) { self.init(stateFile: stateFile, format: PublishBasis.format) }
+
+    init(stateFile: URL, format: Int) {
+        self.stateFile = stateFile
+        self.format = format
+    }
 
     private func load() throws {
         guard !loaded else { return }
@@ -145,6 +159,9 @@ public actor MeetingSync {
             guard !existing.withdrawing else { throw RecordingShare.Failure.failed("Finish removing it from there first.") }
             guard consent(source).contains(existing.id) else { throw CocoaError(.fileWriteNoPermission) }
             published[existing.id] = nil
+            var next = state
+            next.bases[existing.id] = nil
+            if next != state { try save(next) }
         } else {
             let publication = MeetingPublication(source: source, folder: folder)
             try addConsent(publication.id, to: source)
@@ -189,7 +206,7 @@ public actor MeetingSync {
         let source = source.standardizedFileURL
         guard let copies = state.publications[source] else { return }
         var next = state
-        next.publications[source] = nil
+        for copy in copies { next.drop(source, copy.id) }
         try save(next)
         for copy in copies {
             published[copy.id] = nil
@@ -308,40 +325,74 @@ public actor MeetingSync {
     }
 
     private func reconcile(_ publication: MeetingPublication, of source: URL, signature: () async throws -> String) async throws {
-        let current = { [self] in state.publications[source]?.first { $0.id == publication.id } }
         if publication.withdrawing {
             try await Task.detached(priority: .utility) { try publication.withdraw(from: publication.folder) }.value
         } else {
             guard consent(source).contains(publication.id) else { throw CocoaError(.fileReadNoPermission) }
             let signature = try await signature()
             let present = fm.fileExists(atPath: publication.directory.path)
-            let tampered = await Task.detached(priority: .utility) { publication.isTampered }.value
-            if published[publication.id] != signature || !present || tampered {
-                preparing.insert(source)
-                defer { preparing.remove(source) }
-                let fingerprints = try await Task.detached(priority: .utility) { try publication.publish(from: source) }.value
-                /// Removed while its copy was being made: the next pass does the rest.
-                guard let now = current(), now.folder == publication.folder, !now.withdrawing else { return }
-                published[publication.id] = signature
-                var next = state
-                next.change(source, publication.id) {
-                    $0.fingerprints = fingerprints
-                    if tampered { $0.restored = Date() }
-                }
-                if next != state { try save(next) }
+            let known = published[publication.id]
+            let (tampered, matched) = await Task.detached(priority: .utility) { publication.check(matched: known?.matched ?? [:]) }.value
+            if present, !tampered, known?.signature == signature {
+                published[publication.id]?.matched = matched
+            } else if present, !tampered, known == nil,
+                      await isAsLastLaunch(publication, of: source, signature: signature, matched: matched) {
+                published[publication.id] = (signature, matched)
+            } else {
+                guard try await publish(publication, of: source, signature: signature, tampered: tampered) else { return }
             }
         }
         /// A move begun by a version that still had Move to…, finished.
         if let old = publication.previousFolder {
             try await Task.detached(priority: .utility) { try publication.withdraw(from: old) }.value
         }
-        guard let now = current(), now.folder == publication.folder, now.withdrawing == publication.withdrawing else { return }
+        guard let now = state.publications[source]?.first(where: { $0.id == publication.id }),
+              now.folder == publication.folder, now.withdrawing == publication.withdrawing else { return }
         if publication.withdrawing || publication.previousFolder != nil {
             var next = state
             if publication.withdrawing { next.drop(source, publication.id); published[publication.id] = nil }
             else { next.change(source, publication.id) { $0.previousFolder = nil } }
             try save(next)
         }
+    }
+
+    /// Whether an earlier launch published this copy whole, from what it would be made from now.
+    private func isAsLastLaunch(_ publication: MeetingPublication, of source: URL, signature: String,
+                                matched: [String: FileStamp]) async -> Bool {
+        guard let basis = state.bases[publication.id] else { return false }
+        if surroundings == nil {
+            surroundings = await Task.detached(priority: .utility) { [format] in PublishBasis.surroundings(.load(), format: format) }.value
+        }
+        let around = surroundings ?? []
+        let same = await Task.detached(priority: .utility) {
+            publication.isSettled(matched: matched)
+                && (try? PublishBasis.digest(signature, of: source, surroundings: around)) == basis
+        }.value
+        /// Try Again asked for a publish meanwhile, by taking the basis away.
+        return same && state.bases[publication.id] == basis
+    }
+
+    /// False when the copy was removed while it was being made: the next pass does the rest.
+    private func publish(_ publication: MeetingPublication, of source: URL, signature: String, tampered: Bool) async throws -> Bool {
+        preparing.insert(source)
+        defer { preparing.remove(source) }
+        let (made, basis) = try await Task.detached(priority: .utility) { [format] in
+            let library = VoiceLibrary.load()
+            /// Taken first: what changes while the copy is made is a reason to make it again.
+            let basis = try PublishBasis.digest(signature, of: source, surroundings: PublishBasis.surroundings(library, format: format))
+            return (try publication.publish(from: source, library: library), basis)
+        }.value
+        guard let now = state.publications[source]?.first(where: { $0.id == publication.id }),
+              now.folder == publication.folder, !now.withdrawing else { return false }
+        published[publication.id] = (signature, [:])
+        var next = state
+        next.bases[publication.id] = made.whole ? basis : nil
+        next.change(source, publication.id) {
+            $0.fingerprints = made.fingerprints
+            if tampered { $0.restored = Date() }
+        }
+        if next != state { try save(next) }
+        return true
     }
 
     /// Everything a shared copy is made from, so it is made again only when some of it changed.

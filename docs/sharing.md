@@ -40,10 +40,20 @@ Sync and shared meetings. The code is in `Sources/AnyRecKit/Sharing` and `Source
   then `MeetingSync.forget` lets go of the copies untouched: nobody updates or restores them
   any more, and the one in the sync location is listed under Shared with You like anyone's). Each shared copy is protected: the team folder should be
   shared view-only (the folder picker says so), and each publication keeps a fingerprint of
-  what AnyRec wrote (`MeetingPublication.fingerprints`: the recording's size, the small files'
-  SHA-256); a refresh that finds the shared copy changed, partly deleted or gone publishes
+  what AnyRec wrote (`MeetingPublication.fingerprints`: the size of the recording and its tracks, the other
+  files' SHA-256); a refresh that finds the shared copy changed, partly deleted or gone publishes
   again from the original — small files rewritten only where their contents differ, the
   recording copied only when missing or the wrong size — and records `restored`.
+  The check runs every ten seconds, so a small file is read again only once its size, inode,
+  modification or change time has moved.
+- Each launch leaves alone the copies an earlier one published whole. The state file keeps a
+  digest per copy of what it was made from (`PublishBasis`, in `MeetingSyncState.bases`),
+  written only after a publish that left nothing out. It is a digest because the parts hold
+  names and titles. A copy is published again when the digest is absent, unreadable or
+  different, when a shared file is changed, missing or not on this Mac to be read, or when the
+  folder holds a conflict copy or a file that should not be shared. Raise `PublishBasis.format`
+  with every change to what a publish writes from the same recording: without it, copies
+  already published keep the old contents.
 - File → Share Files… prepares playable media with captions and metadata through
   `RecordingShare.prepare`. Toolbar Share sends the finished summary through Slack.
 - A synced meeting is everything its page needs, and opens in the same page as one's own
