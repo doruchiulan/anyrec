@@ -102,7 +102,9 @@ is a live view too, so newly added meetings can shift offsets.
 Missing transcripts produce a tool error. Missing summaries have no `summary` or
 `markdown` field. Metadata includes availability flags. Unreadable optional files
 produce warnings; a corrupt selection never silently substitutes older output.
-Legacy recordings without a selection use their older transcript and summary files.
+For legacy recordings without a selection, the server reads the transcript once
+per meeting snapshot and uses its engine to choose the matching summary. An
+unreadable transcript produces one warning.
 
 Participant results distinguish call observations from transcript identities.
 Named speakers do not prove that Accessibility detected those people, and neither

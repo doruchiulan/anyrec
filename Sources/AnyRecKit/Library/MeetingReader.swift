@@ -73,10 +73,9 @@ struct MeetingSnapshot {
                 warnings.append("The selected generation is unavailable; older generations were not substituted.")
             }
         } else {
-            let file = TranscriptStore.activeTranscript(in: directory)
-            let engine = file.flatMap { read(Transcript.self, file: $0.lastPathComponent) }?.engine
-            let summaryFile = legacySummary(engine: engine)
-            load(transcript: file?.lastPathComponent, voices: RecordingVoices.fileName, summary: summaryFile)
+            generation = TranscriptStore.activeTranscript(in: directory)?.lastPathComponent
+            if let generation { transcript = read(Transcript.self, file: generation) }
+            load(voices: RecordingVoices.fileName, summary: legacySummary(engine: transcript?.engine))
         }
         observed = read(CallParticipants.self, file: CallParticipants.fileName)?.cleaned()
     }
@@ -101,6 +100,10 @@ struct MeetingSnapshot {
     private mutating func load(transcript file: String?, voices voiceFile: String?, summary summaryFile: String?) {
         generation = file
         if let file { transcript = read(Transcript.self, file: file) }
+        load(voices: voiceFile, summary: summaryFile)
+    }
+
+    private mutating func load(voices voiceFile: String?, summary summaryFile: String?) {
         if let voiceFile { voices = read(RecordingVoices.self, file: voiceFile) }
         if let summaryFile {
             if summaryFile.hasSuffix(".json") { summary = read(Summary.self, file: summaryFile) }
