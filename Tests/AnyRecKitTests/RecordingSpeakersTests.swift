@@ -224,6 +224,31 @@ struct RecordingSpeakersTests {
         #expect(choices.library.map(\.shownName) == ["Cosmina", "Zaid Eliyas"])
     }
 
+    @Test("a call name is matched to people by any spelling of any of their names, and to nobody when several answer", arguments: [
+        ("the directory's way, tagged", "Boris Brandt", ["Brandt, Boris (Contractor)"], [], ["Alma Novak", "Celia", "Nadia", "Oskar"]),
+        ("an alias saved the directory's way", "Celia", ["Celia Cerny"], [], ["Alma Novak", "Boris Brandt", "Nadia", "Oskar"]),
+        ("case and spacing", "Hugo Holub", [" hugo  HOLUB"], [], ["Alma Novak", "Boris Brandt", "Celia", "Nadia", "Oskar"]),
+        ("one person listed twice", "Hugo Holub", ["Boris Brandt", "Brandt, Boris"], ["Boris Brandt"], ["Alma Novak", "Celia", "Nadia", "Oskar"]),
+        ("the owner, the directory's way", "Hugo Holub", ["Dulgher, Dario (Contractor)"], [], ["Alma Novak", "Boris Brandt", "Celia", "Nadia", "Oskar"]),
+        ("a name the owner shares, written another way", "Hugo Holub", ["Tamm, Sam"], ["Tamm, Sam"], ["Alma Novak", "Boris Brandt", "Celia", "Oskar"]),
+        ("a name two people share takes both", "Robin", [], [], ["Boris Brandt", "Celia", "Oskar"]),
+        ("another letter is another name", "Hugo Holub", ["Álma Novak"], ["Álma Novak"], ["Alma Novak", "Boris Brandt", "Celia", "Nadia", "Oskar"]),
+        ("a blank alias answers to nobody's name", "Oskar", ["Greta Gruia"], ["Greta Gruia"], ["Alma Novak", "Boris Brandt", "Celia", "Nadia"]),
+    ])
+    func namesAnswered(_ about: String, carried: String, listed: [String], callNames: [String], left: [String]) {
+        let library = VoiceLibrary(people: [
+            .init(name: "Alma Novak", prints: [], aliases: ["Robin"]),
+            .init(name: "Boris Brandt", prints: []),
+            .init(name: "Celia", prints: [], aliases: ["Cerny, Celia (Guest)"]),
+            .init(name: "Dario", prints: [], aliases: ["Dario Dulgher", "Sam Tamm"], isOwner: true),
+            .init(name: "Nadia", prints: [], aliases: ["Sam Tamm", "Robin"]),
+            .init(name: "Oskar", prints: [], aliases: [" "]),
+        ])
+        let choices = speakers([voice("A", carried)], participants: roster(listed), library: library).lineChoices
+        #expect(choices.callNames == callNames)
+        #expect(choices.library.map(\.savedName) == left)
+    }
+
     @Test("the one roster name nobody has yet is offered first, and the owner's tile never")
     func onlyOneLeft() {
         let result = speakers([voice("A", "Bogdan Pop"), voice("B")],

@@ -374,9 +374,7 @@ struct CandidateContext: Sendable {
     let roster: [String]
     /// Those of them the window showed speaking alone at some point.
     let talkers: Set<String>
-    /// `library.person(answering:)` remembered by name: the candidate lists ask it of the same
-    /// few names thousands of times, and each asks every person.
-    private let answering = PersonLookup()
+    let lookup: PersonLookup
     let info: RecordingInfo?
     let library: VoiceLibrary
     let ownerNames: Set<String>
@@ -404,6 +402,7 @@ struct CandidateContext: Sendable {
         talkers = Set(listed.filter { $0.speaking > 0 }.map(\.name))
         self.info = info
         self.library = library
+        lookup = PersonLookup(library)
         let fromCall = ParticipantAttribution.callOwnerNames(participants, lines: lines).sorted()
         var owner = ParticipantAttribution.ownerNames(participants, library: library, lines: lines)
         if let shown = library.owner?.displayName { owner.insert(VoiceLibrary.normalized(shown)) }
@@ -511,16 +510,13 @@ struct CandidateContext: Sendable {
         return mine.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key
     }
 
-    /// Whether a saved person is someone the call window listed.
-    func inRoster(_ person: VoiceLibrary.Person, roster: [String]) -> Bool {
-        roster.contains { person.answers(to: $0) || VoiceLibrary.normalized(person.shownName) == VoiceLibrary.normalized($0) }
+    /// `library.person(answering:)` from the index: nil when nobody, or more than one person, answers.
+    func person(answering name: String) -> VoiceLibrary.Person? {
+        let matches = lookup.people(answering: name)
+        return matches.count == 1 ? matches.first.map { library.people[$0] } : nil
     }
 
     /// Whether two names are one person: the same words, or one library person answering to both.
-    func person(answering name: String) -> VoiceLibrary.Person? {
-        answering.person(answering: name, in: library)
-    }
-
     func samePerson(_ a: String, _ b: String) -> Bool {
         if VoiceLibrary.normalized(a) == VoiceLibrary.normalized(b) { return true }
         guard let first = person(answering: a), let second = person(answering: b) else { return false }
@@ -533,9 +529,9 @@ struct CandidateContext: Sendable {
     }
 
     /// Names carried by every speaker but `speaker`.
-    func taken(besides speaker: Speaker) -> [String] {
-        var names = (voices?.voices ?? []).filter { Speaker.voice($0.letter) != speaker }.compactMap(\.name)
-        for line in lines { if case .named(let name) = line.speaker, line.speaker != speaker { names.append(name) } }
+    func taken(besides speaker: Speaker) -> Set<String> {
+        var names = Set((voices?.voices ?? []).filter { Speaker.voice($0.letter) != speaker }.compactMap(\.name))
+        for line in lines { if case .named(let name) = line.speaker, line.speaker != speaker { names.insert(name) } }
         return names
     }
 
@@ -588,9 +584,10 @@ struct CandidateContext: Sendable {
         for name in roster { offer(name, .inCall) }
         for name in titleNames { offer(name, .windowTitle) }
         if soundsLike, let voice, !voice.print.isEmpty {
-            let close = library.people.compactMap { person -> (VoiceLibrary.Person, Float)? in
+            let listed = knownRoster.map { names in Set(names.flatMap(lookup.people(answering:))) }
+            let close = library.people.enumerated().compactMap { index, person -> (VoiceLibrary.Person, Float)? in
                 /// Someone not in a call whose roster is known was not there to speak.
-                if let knownRoster, !inRoster(person, roster: knownRoster) { return nil }
+                if let listed, !listed.contains(index) { return nil }
                 guard let nearest = person.prints.map({ VoiceLibrary.similarity($0, voice.print) }).max(),
                       nearest >= Self.soundsLikeFloor, nearest < VoiceLibrary.threshold else { return nil }
                 return (person, nearest)
@@ -771,19 +768,5 @@ public enum SpeakerEditing {
             for line in lines { speakers[line] = speaker }
             layer.speakers = speakers
         }
-    }
-}
-
-/// What `CandidateContext.person(answering:)` has looked up. The context is a value read
-/// from many places; this is its one piece of memory, behind a lock.
-final class PersonLookup: @unchecked Sendable {
-    private let lock = NSLock()
-    private var found: [String: VoiceLibrary.Person?] = [:]
-
-    func person(answering name: String, in library: VoiceLibrary) -> VoiceLibrary.Person? {
-        if let known = lock.withLock({ found[name] }) { return known }
-        let person = library.person(answering: name)
-        lock.withLock { found[name] = person }
-        return person
     }
 }

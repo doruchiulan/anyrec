@@ -123,16 +123,16 @@ struct PersonPickerContent: View {
     @FocusState private var searching: Bool
 
     var body: some View {
+        let choices = speakers.lineChoices
         VStack(alignment: .leading, spacing: 8) {
             if let title { Text(title).font(.headline) }
-            if browsing || startsWithSearch { library(speakers) } else { inCall(speakers) }
+            if browsing || startsWithSearch { library(choices) } else { inCall(choices) }
         }
         .padding(12)
         .frame(width: 300, alignment: .leading)
     }
 
-    private func inCall(_ speakers: RecordingSpeakers, offerSearch: Bool = true) -> some View {
-        let choices = speakers.lineChoices
+    private func inCall(_ choices: RecordingSpeakers.LineChoices, offerSearch: Bool = true) -> some View {
         let matches = { (name: String) in query.isEmpty || name.localizedCaseInsensitiveContains(query) }
         let people = choices.speakers.filter { $0 != .me && $0 != exclude && matches(speakers.label($0)) }
         let roster = choices.callNames.filter(matches)
@@ -164,9 +164,9 @@ struct PersonPickerContent: View {
         }
     }
 
-    private func library(_ speakers: RecordingSpeakers) -> some View {
+    private func library(_ choices: RecordingSpeakers.LineChoices) -> some View {
         let text = query.trimmingCharacters(in: .whitespaces)
-        let all = speakers.lineChoices.library
+        let all = choices.library
         let savedNames = Set(all.map(\.savedName))
         let shown = text.isEmpty ? all : speakers.completions(for: .others, typing: text, limit: .max)
             .filter { savedNames.contains($0.savedName) || $0.exact }
@@ -184,7 +184,7 @@ struct PersonPickerContent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if startsWithSearch || !text.isEmpty {
-                        inCall(speakers, offerSearch: false)
+                        inCall(choices, offerSearch: false)
                         Divider()
                     }
                     if !shown.isEmpty {
@@ -194,7 +194,7 @@ struct PersonPickerContent: View {
                         PersonRow(name: person.shownName, hint: nil, ticked: false) { choose(.name(person.shownName, person: person.savedName)) }
                     }
                     if !text.isEmpty, exact == nil, speakers.row(for: speakers.speaker(named: text)) == nil,
-                       !speakers.lineChoices.callNames.contains(where: { $0.caseInsensitiveCompare(text) == .orderedSame }) {
+                       !choices.callNames.contains(where: { $0.caseInsensitiveCompare(text) == .orderedSame }) {
                         PersonRow(name: "New person “\(text)”", hint: nil, ticked: false) { choose(.name(text, person: nil)) }
                     }
                     if shown.isEmpty, text.isEmpty {

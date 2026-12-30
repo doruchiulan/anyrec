@@ -156,9 +156,10 @@ public struct VoiceLibrary: Sendable, Equatable {
         /// compared without case or repeated spaces.
         public func answers(to display: String) -> Bool {
             let keys = VoiceLibrary.nameKeys(display)
-            return ([name] + aliases + [displayName].compactMap { $0 })
-                .contains { !VoiceLibrary.nameKeys($0).isDisjoint(with: keys) }
+            return names.contains { !VoiceLibrary.nameKeys($0).isDisjoint(with: keys) }
         }
+
+        var names: [String] { [name] + aliases + [displayName].compactMap { $0 } }
     }
 
     /// Cosine similarity a print has to reach to a person's nearest print before the
