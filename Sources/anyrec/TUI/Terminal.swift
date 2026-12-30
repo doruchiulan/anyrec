@@ -77,6 +77,9 @@ enum Terminal {
         term.c_lflag &= ~(UInt(ECHO) | UInt(ICANON))
         withUnsafeMutablePointer(to: &term.c_cc) { tuple in
             tuple.withMemoryRebound(to: cc_t.self, capacity: Int(NCCS)) { slots in
+                for index in [VQUIT, VSUSP, VDSUSP] {
+                    slots[Int(index)] = cc_t.max  // Darwin defines _POSIX_VDISABLE as 0xff.
+                }
                 slots[Int(VMIN)] = 0
                 slots[Int(VTIME)] = pollTenths
             }

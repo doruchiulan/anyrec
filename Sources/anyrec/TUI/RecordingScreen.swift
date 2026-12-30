@@ -16,11 +16,15 @@ struct RecordingScreen {
             if session.reachedDeadline { return .deadline }
 
             Terminal.write(render(elapsed: session.elapsed))
-            switch Terminal.readKey() {
-            case .character("q"), .escape, .interrupt, .enter: return .stopped
-            default: break
-            }
+            if Self.stops(Terminal.readKey()) { return .stopped }
             await Task.yield()
+        }
+    }
+
+    static func stops(_ key: Key?) -> Bool {
+        switch key {
+        case .character("q"), .escape, .interrupt: true
+        default: false
         }
     }
 

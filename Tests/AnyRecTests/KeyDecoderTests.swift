@@ -13,6 +13,16 @@ struct KeyDecoderTests {
         }
     }
 
+    @Test("A repeated Start key cannot end capture, but explicit stop keys still work")
+    func stopKeys() {
+        for byte: UInt8 in [0x0D, 0x0A, 0x1A, 0x1C] {
+            #expect(!RecordingScreen.stops(decode([byte])))
+        }
+        for byte: UInt8 in [0x71, 0x03, 0x1B] {
+            #expect(RecordingScreen.stops(decode([byte])))
+        }
+    }
+
     @Test("reads the arrow keys")
     func arrows() {
         #expect(decode([0x1B, 0x5B, 0x41]) == .up)
