@@ -26,6 +26,7 @@ jobs:
           while IFS= read -r -d '' path; do
             case "$path" in
               docs/*|release-notes/*|website/*|Formula/*|Casks/*|AGENTS.md|README.md|NOTICE.md|LICENSE) ;;
+              Sources/anyrec/*|Tests/*|Samples/*|scripts/*) ;;
               *) exit 0 ;;
             esac
           done < "$files"
