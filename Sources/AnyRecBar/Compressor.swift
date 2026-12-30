@@ -25,6 +25,7 @@ final class Compressor {
     @ObservationIgnored private weak var controller: RecordingController?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var refreshAfterStop = false
     /// Failed this launch: not tried again until the next one.
     @ObservationIgnored private var failed: Set<URL> = []
 
@@ -34,8 +35,7 @@ final class Compressor {
 
     func start() {
         guard loop == nil else { return }
-        /// Looking for work reads every recording's `recording.json`, so it happens every
-        /// 30 s; while ffmpeg runs, whether it may go on is checked every 2 s.
+        // Check active work every 2 s, but scan for new work only every 30 s.
         loop = Task { [weak self] in
             var idle = 0
             while !Task.isCancelled {
@@ -46,7 +46,19 @@ final class Compressor {
         }
     }
 
-    /// Stops ffmpeg now: quitting, or the recording is being moved to the Trash.
+    func settingChanged() {
+        guard controller?.compressesRecordings == true else {
+            stop()
+            waiting = 0
+            return
+        }
+        if work != nil {
+            refreshAfterStop = true
+        } else {
+            refreshQueue()
+        }
+    }
+
     func stop(_ directory: URL? = nil) {
         guard directory == nil || directory == current else { return }
         work?.cancel()
@@ -58,17 +70,22 @@ final class Compressor {
         return !busy && controller.working.isEmpty && Self.onPower
     }
 
-    private func tick() async {
-        guard let controller else { return }
-        if work != nil {
-            if !allowed { work?.cancel() }
-            return
-        }
+    @discardableResult
+    private func refreshQueue() -> URL? {
+        guard let controller, controller.compressesRecordings else { return nil }
         let candidates = controller.library.map(\.directory).filter {
             !failed.contains($0) && Compression.candidate(in: $0) != nil
         }
         waiting = candidates.count
-        guard allowed, let next = candidates.first, let ffmpeg = Muxer.ffmpegPath() else { return }
+        return candidates.first
+    }
+
+    private func tick() async {
+        if work != nil {
+            if !allowed { work?.cancel() }
+            return
+        }
+        guard let next = refreshQueue(), allowed, let ffmpeg = Muxer.ffmpegPath() else { return }
         for leftover in Compression.leftovers(in: next) { try? FileManager.default.removeItem(at: leftover) }
 
         current = next
@@ -95,8 +112,12 @@ final class Compressor {
             }
         }
         current = nil
-        work = nil
         await controller?.reloadLibrary()
+        work = nil
+        if refreshAfterStop {
+            refreshAfterStop = false
+            refreshQueue()
+        }
     }
 
     /// On mains power, or a Mac that has no battery. Read each time: it changes.

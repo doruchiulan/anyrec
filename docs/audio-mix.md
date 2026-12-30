@@ -109,7 +109,9 @@ How the microphone and system audio tracks are aligned, cleaned, levelled and me
   killed with SIGKILL the moment any of that stops holding, because on SIGTERM ffmpeg
   encodes what it has queued first (14 s on a 720p test). Quit and updates stop it, never
   wait for it; leftovers are deleted before the next try. `anyrec compress` runs it on one
-  recording.
+  recording. When background compression is off, the app skips the periodic library
+  scan. Turning it back on refreshes the waiting count without starting a compression
+  job until the next eligible check.
 - Loudness is measured with `ebur128=peak=true`, not `loudnorm`'s analysis pass: the same
   integrated loudness and true peak in about a seventh of the time.
 - Balance by loudness, never by peak: speech peaks as high as continuous call
