@@ -1,13 +1,12 @@
 import Foundation
 
-/// What ffmpeg's EBU R128 meter reports about one track: integrated loudness and true peak.
+/// What ffmpeg's EBU R128 meter reports about one track. True peak is left out: it
+/// doubles the measuring time and the gains do not use it.
 public struct Loudness: Sendable, Equatable, Codable {
     public let integrated: Double
-    public let truePeak: Double
 
-    public init(integrated: Double, truePeak: Double) {
+    public init(integrated: Double) {
         self.integrated = integrated
-        self.truePeak = truePeak
     }
 
     /// The meter bottoms out at -70 LUFS, and nothing that quiet holds speech.
@@ -57,13 +56,12 @@ public enum LoudnessMatch {
             : TrackGains(systemAudio: boost, microphone: 0)
     }
 
-    /// `ebur128` reports the same integrated loudness and true peak as `loudnorm`'s
-    /// analysis pass in a fraction of the time — measured on a 76-minute call, 12 s and
-    /// 17 s against 63 s and 123 s — because it does not resample to 192 kHz to do it.
+    /// `ebur128` reports the same integrated loudness as `loudnorm`'s analysis pass in a
+    /// fraction of the time, because it does not resample to 192 kHz to do it.
     /// `filter` goes before the meter: the microphone is measured through the mix's mute
     /// gate, as the mix hears it.
     public static func measure(_ url: URL, using ffmpeg: String, through filter: String? = nil) -> Loudness? {
-        let meter = "ebur128=peak=true:framelog=quiet"
+        let meter = "ebur128=framelog=quiet"
         let arguments = [
             "-nostdin", "-hide_banner", "-nostats", "-i", url.path,
             "-af", filter.map { "\($0),\(meter)" } ?? meter, "-f", "null", "-",
@@ -72,23 +70,10 @@ public enum LoudnessMatch {
         return parse(result.combined)
     }
 
-    /// The summary ebur128 prints when the stream ends: `I:` under "Integrated loudness"
-    /// and `Peak:` under "True peak". Silence reads as -70 LUFS and a peak of -inf.
+    /// The summary ebur128 prints when the stream ends. Silence, and anything under the
+    /// 400 ms the meter needs, reads as -70 LUFS.
     static func parse(_ log: String) -> Loudness? {
-        guard let summary = log.range(of: "Summary:", options: .backwards) else { return nil }
-        let tail = log[summary.upperBound...]
-        guard let integrated = value(after: "I:", in: tail, following: "Integrated loudness:"),
-              let peak = value(after: "Peak:", in: tail, following: "True peak:") else { return nil }
-        return Loudness(integrated: integrated, truePeak: peak)
-    }
-
-    private static func value(after key: String, in text: Substring, following section: String) -> Double? {
-        guard let heading = text.range(of: section) else { return nil }
-        let rest = text[heading.upperBound...]
-        guard let label = rest.range(of: key) else { return nil }
-        let number = rest[label.upperBound...].drop { $0 == " " || $0 == "\t" }
-            .prefix { !$0.isWhitespace }
-        if number == "-inf" { return -.infinity }
-        return Double(number)
+        log.firstMatch(of: #/Integrated loudness:\s+I:\s+(-?[\d.]+) LUFS/#)
+            .flatMap { Double($0.1) }.map(Loudness.init)
     }
 }
