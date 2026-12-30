@@ -143,7 +143,7 @@ struct LibraryView: View {
         }
         .background(LibraryWindowReader { found in if window !== found { window = found } })
         .task { await controller.reloadLibrary() }
-        .task(id: controller.library) { await index() }
+        .task(id: controller.library, priority: .utility) { await index() }
     }
 
     /// Room for a column just shown, by hand or brought back here: nothing changes when the
@@ -222,14 +222,24 @@ struct LibraryView: View {
 
     /// Transcript text for search, read once per library change off the main thread.
     private func index() async {
+        guard !Task.isCancelled else { return }
         let entries = controller.library
-        let texts = await Task.detached {
-            entries.reduce(into: [URL: String]()) { texts, entry in
+        let worker = Task.detached(priority: .utility) {
+            var texts = [URL: String]()
+            for entry in entries {
+                if Task.isCancelled { break }
                 if entry.transcript != nil, let current = RecordingTranscript.read(in: entry.directory) {
                     texts[entry.directory] = current.named.plainText
                 }
             }
-        }.value
+            return texts
+        }
+        let texts = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        guard !Task.isCancelled, controller.library == entries else { return }
         searchable = texts
     }
 }

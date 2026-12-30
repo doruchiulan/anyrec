@@ -128,6 +128,9 @@
   changes once a line. What has to be found on disk (summary providers, free space) is
   read into `RecordingController` and held, like `readiness`, and `library` is only
   assigned when what is on disk changed.
+- When the library changes, `LibraryView` cancels the previous search index task.
+  The worker finishes any transcript read in progress and stops before the next one.
+  Only a task that still matches the library and hasn't been cancelled can update search.
 - The library's list is laid out the way Notes lays out its own: large bold headings
   for Today, Yesterday, Previous 7 Days, Previous 30 Days, then months, then years;
   rows of a bold title, the date and time it started (with the progress message while it
