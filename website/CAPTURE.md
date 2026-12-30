@@ -1,6 +1,6 @@
 # Website demo
 
-The Website demo check compiles the demo scenes on pull requests. The demo links AnyRecBar and AnyRecKit. Changes confined to the CLI, tests, samples, scripts, documentation, website files, Homebrew recipes or release notes skip compilation. Changes to the Swift scenes in `Sources/AnyRecBar/WebsiteDemo`, the shared library, package dependencies or the workflow still trigger the build.
+The Website demo workflow checks the merge on Linux before requesting a Mac to compile AnyRecBar and AnyRecKit. Changes confined to the CLI, tests, samples, scripts, documentation, website files, Homebrew recipes or release notes skip compilation. Changes to the Swift scenes in `Sources/AnyRecBar/WebsiteDemo`, the shared library, package dependencies or the workflow still trigger the build.
 
 Build and open the separate Mac app from the repository root.
 
