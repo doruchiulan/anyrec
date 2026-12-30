@@ -115,6 +115,14 @@ struct MeetingSyncTests {
         #expect(try Data(contentsOf: summary) == original)
         #expect(view.state.publications.values.first?.first?.restored != nil)
 
+        /// The same length and modification date do not hide a change from the next pass.
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: summary.path)
+        _ = try await f.owner.refresh()
+        try overwrite(summary, Data(original.reversed()), date: date)
+        _ = try await f.owner.refresh()
+        #expect(try Data(contentsOf: summary) == original)
+
         /// The recording is deleted: it is copied back.
         let media = publication.directory.appending(path: "Recording.mp4")
         try FileManager.default.removeItem(at: media)
@@ -123,6 +131,142 @@ struct MeetingSyncTests {
 
         /// The owner's own recording was never touched.
         #expect(try Data(contentsOf: f.source.appending(path: "call.mp4")) == f.media)
+    }
+
+    private func overwrite(_ file: URL, _ data: Data, date: Date) throws {
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.write(contentsOf: data)
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+    }
+
+    struct Relaunch: CustomTestStringConvertible, Sendable {
+        let testDescription: String
+        var publishes = true
+        var format = PublishBasis.format
+        /// Given the shared copy and the state file, while the app is closed.
+        var meanwhile: @Sendable (URL, URL) throws -> Void = { _, _ in }
+
+        static func state(_ name: String, _ edit: @escaping @Sendable (inout [String: Any]) -> Void) -> Self {
+            Self(testDescription: name) { _, file in
+                var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+                try #require(json["bases"] != nil)
+                edit(&json)
+                try JSONSerialization.data(withJSONObject: json).write(to: file)
+            }
+        }
+        static let all = [
+            Self(testDescription: "nothing changed", publishes: false),
+            Self(testDescription: "an update publishes differently", format: PublishBasis.format + 1),
+            state("state file from an older version") { $0["bases"] = nil },
+            state("unreadable basis") { $0["bases"] = 7 },
+            state("another basis") { $0["bases"] = ($0["bases"] as? [String])?.map { UUID(uuidString: $0) == nil ? "0" : $0 } },
+            Self(testDescription: "file deleted") { copy, _ in try FileManager.default.removeItem(at: copy.appending(path: "Transcript.md")) },
+            Self(testDescription: "copy deleted") { copy, _ in try FileManager.default.removeItem(at: copy) },
+            Self(testDescription: "preview replaced by one as long") { copy, _ in try Data("llits".utf8).write(to: copy.appending(path: "Preview.jpg")) },
+            Self(testDescription: "file that cannot be read") { copy, _ in
+                try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: copy.appending(path: "Transcript.md").path)
+            },
+            Self(testDescription: "conflict copy") { copy, _ in
+                try FileManager.default.copyItem(at: copy.appending(path: "Meeting.json"), to: copy.appending(path: "Meeting 2.json"))
+            },
+            Self(testDescription: "track that is not shared") { copy, _ in
+                try FileManager.default.createDirectory(at: copy.appending(path: "Tracks"), withIntermediateDirectories: true)
+                try Data("room".utf8).write(to: copy.appending(path: "Tracks/Microphone.m4a"))
+            },
+        ]
+    }
+
+    @Test("the first pass after a launch publishes again unless the copy is as it was left", arguments: Relaunch.all)
+    func relaunch(_ relaunch: Relaunch) async throws {
+        let f = try Fixture()
+        defer { f.clean() }
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        try Data("still".utf8).write(to: RecordingLayout(directory: f.source).writeURL(Thumbnail.fileName))
+        let source = try #require(TranscriptStore.activeSummary(in: f.source))
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
+        try await f.owner.sync(f.source, to: f.folder)
+        let copy = try #require(try await f.owner.snapshot().state.copies(of: f.source).first?.directory)
+        let before = try #require(FileManager.default.subpaths(atPath: copy.path)).filter { $0 != "Tracks" }.sorted()
+
+        /// A change no stamp shows, so it reaches the copy only if the copy is published again.
+        let text = try String(contentsOf: source, encoding: .utf8)
+        try overwrite(source, Data(text.replacingOccurrences(of: "Friday", with: "Monday").utf8), date: date)
+        let state = f.root.appending(path: "owner.json")
+        try relaunch.meanwhile(copy, state)
+        let restarted = MeetingSync(stateFile: state, format: relaunch.format)
+        #expect(try await restarted.refresh().failures.isEmpty)
+
+        #expect(try SharedMeeting.read(copy).summary?.overview == (relaunch.publishes ? "Monday" : "Friday"))
+        #expect(try Data(contentsOf: copy.appending(path: "Preview.jpg")) == Data("still".utf8))
+        #expect(try #require(FileManager.default.subpaths(atPath: copy.path)).filter { $0 != "Tracks" }.sorted() == before)
+    }
+
+    @Test("Try Again publishes a copy an earlier launch left whole")
+    func syncAgainPublishes() async throws {
+        let f = try Fixture()
+        defer { f.clean() }
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        let source = try #require(TranscriptStore.activeSummary(in: f.source))
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
+        try await f.owner.sync(f.source, to: f.folder)
+        let text = try String(contentsOf: source, encoding: .utf8)
+        try overwrite(source, Data(text.replacingOccurrences(of: "Friday", with: "Monday").utf8), date: date)
+        let restarted = MeetingSync(stateFile: f.root.appending(path: "owner.json"))
+        try await restarted.sync(f.source, to: f.folder)
+        let copy = try #require(try await restarted.snapshot().state.copies(of: f.source).first)
+        #expect(try SharedMeeting.read(copy.directory).summary?.overview == "Monday")
+    }
+
+    @Test("what a copy holds changes only together with PublishBasis.format, or copies already out keep the old contents")
+    func publishedContents() async throws {
+        let f = try Fixture()
+        defer { f.clean() }
+        try await f.owner.sync(f.source, to: f.folder)
+        let copy = try #require(try await f.owner.snapshot().state.copies(of: f.source).first?.directory)
+        let text = { (name: String) in try String(contentsOf: copy.appending(path: name), encoding: .utf8) }
+        let json = { (value: Any) in
+            String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]), as: UTF8.self)
+        }
+        var manifest = try #require(JSONSerialization.jsonObject(with: Data(text("Meeting.json").utf8)) as? [String: Any])
+        for own in ["id", "mediaStamp", "sharedBy", "started"] { manifest[own] = nil }
+        manifest["files"] = (manifest["files"] as? [String: Any])?.keys.sorted()
+        var sources = try #require(JSONSerialization.jsonObject(with: Data(text("Sources.json").utf8)) as? [[String: Any]])
+        sources[0]["written"] = nil
+
+        #expect(PublishBasis.format == 1)
+        #expect(try text("Transcript.md") == "# Weekly meeting\n\n00:02 · English · transcribed by shared\n\n**[00:01] Recorder:** Friday\n")
+        #expect(try text("Summary.md") == "Friday\n")
+        #expect(try json(manifest) == #"{"audioOnly":false,"files":["Recording.mp4","Sources.json","Summary.md","Transcript.md"],"#
+            + #""fps":24,"height":12,"silent":[],"sourceCount":1,"summary":{"actions":[],"decisions":[],"overview":"Friday","provider":"Test"},"#
+            + #""title":"Weekly meeting","trackStamps":{},"transcript":{"engine":"shared","language":"en","notes":[],"#
+            + #""utterances":[{"end":2,"speaker":{"named":{"_0":"Recorder"}},"start":1,"text":"Friday"}]},"width":12}"#)
+        #expect(try json(sources) == #"[{"compared":false,"engine":"parakeet","transcript":{"engine":"parakeet","language":"en","notes":[],"#
+            + #""utterances":[{"end":2,"speaker":{"me":{}},"start":1,"text":"Friday"}]}}]"#)
+    }
+
+    @Test("everything a copy is made from is in its basis, and the state file names nobody")
+    func publishBasis() async throws {
+        let f = try Fixture()
+        defer { f.clean() }
+        var library = VoiceLibrary()
+        let digest = { (library: VoiceLibrary) in
+            try PublishBasis.digest("same", of: f.source, surroundings: PublishBasis.surroundings(library, format: 1))
+        }
+        var seen: Set<String> = [try digest(library)]
+        library = VoiceLibrary(people: [.init(name: "Mara Voss", prints: [])])
+        #expect(seen.insert(try digest(library)).inserted)
+        library = VoiceLibrary(people: [.init(name: "Mara Voss", prints: [], aliases: ["Mara V"])])
+        #expect(seen.insert(try digest(library)).inserted)
+        try Data("[]".utf8).write(to: RecordingLayout(directory: f.source).writeURL(CallParticipants.fileName))
+        #expect(seen.insert(try digest(library)).inserted)
+        try Data("{}".utf8).write(to: RecordingLayout(directory: f.source).writeURL("transcript-whisper-\(UUID().uuidString).json"))
+        #expect(seen.insert(try digest(library)).inserted)
+
+        try await f.owner.sync(f.source, to: f.folder)
+        let state = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: f.root.appending(path: "owner.json"))) as? [String: Any])
+        let bases = try #require(state["bases"] as? [String])
+        #expect(bases.count == 2 && bases[1].wholeMatch(of: #/[0-9a-f]{64}/#) != nil)
     }
 
     @Test("a video's mixed audio is shared beside it, and withdrawn when the owner's is gone")

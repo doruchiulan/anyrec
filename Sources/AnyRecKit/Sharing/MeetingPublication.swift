@@ -48,18 +48,35 @@ public struct MeetingPublication: Codable, Equatable, Sendable {
         return found
     }
 
-    private static func isLarge(_ name: String) -> Bool { ["mp4", "m4a", "jpg"].contains((name as NSString).pathExtension) }
+    private static func isLarge(_ name: String) -> Bool { ["mp4", "m4a"].contains((name as NSString).pathExtension) }
 
-    /// Something in the shared folder is not what AnyRec wrote: changed, deleted, or the
-    /// whole meeting gone. Never true before the first publication was recorded.
-    var isTampered: Bool {
-        guard let recorded = fingerprints else { return false }
-        let present = fingerprints(of: recorded.keys)
-        return recorded.contains { name, was in
-            guard let now = present[name], now.size == was.size else { return true }
-            guard let a = now.digest, let b = was.digest else { return false }
-            return a != b
+    /// Whether something in the shared folder is not what AnyRec wrote: changed, deleted, or
+    /// the whole meeting gone. Never before the first publication was recorded. `matched` are
+    /// the small files found to hold what was recorded, as they stood just before they were
+    /// read: given back, one is read again only once it has been touched.
+    func check(matched: [String: FileStamp] = [:]) -> (tampered: Bool, matched: [String: FileStamp]) {
+        var still: [String: FileStamp] = [:]
+        for (name, was) in fingerprints ?? [:] {
+            guard let stamp = FileStamp(directory.appendingPathComponent(name)) else { return (true, [:]) }
+            if matched[name] != stamp {
+                guard let now = fingerprints(of: [name])[name], now.size == was.size else { return (true, [:]) }
+                guard let a = now.digest, let b = was.digest else { continue }
+                guard a == b else { return (true, [:]) }
+            }
+            still[name] = stamp
         }
+        return (false, still)
+    }
+
+    /// Whether an untampered copy leaves `publish` nothing to do for an unchanged recording:
+    /// every small file was read and matched, and nothing is there that it would clear away
+    /// or refuse.
+    func isSettled(matched: [String: FileStamp]) -> Bool {
+        guard let fingerprints, (try? SharedFiles.check(folder)) != nil, (try? SharedFiles.check(directory)) != nil else { return false }
+        let exists = { (name: String) in FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path) }
+        return fingerprints.keys.allSatisfy { Self.isLarge($0) || matched[$0] != nil }
+            && !SharedMeeting.known.contains { fingerprints[$0] == nil && exists($0) }
+            && conflictNames(in: directory).isEmpty
     }
 
     /// Where every published file stands with its cloud provider, taken together.
@@ -83,15 +100,15 @@ public struct MeetingPublication: Codable, Equatable, Sendable {
     /// rewritten wherever their contents differ, the recording and its tracks copied again
     /// when missing, the wrong size or a newer take. Running it on a folder already right
     /// changes nothing, so it is also how a changed or deleted file is put back. Returns
-    /// what it wrote, for `fingerprints`.
-    func publish(from source: URL) throws -> [String: Fingerprint] {
+    /// what it wrote, for `fingerprints`, and whether that is everything the recording offers.
+    func publish(from source: URL, library: VoiceLibrary) throws -> (fingerprints: [String: Fingerprint], whole: Bool) {
         let fm = FileManager.default
         guard let media = RecordingMedia.merged(in: source) else { throw RecordingShare.Failure.nothingToShare }
         guard fm.fileExists(atPath: folder.path) else { throw RecordingShare.Failure.folderUnavailable(folder.lastPathComponent) }
         try SharedFiles.check(folder)
         try SharedFiles.check(media)
         try SharedFiles.check(directory)
-        let next = try SharedMeeting.snapshot(source, id: id, media: media)
+        let next = try SharedMeeting.snapshot(source, id: id, media: media, library: library)
         let files: [String]
         if fm.fileExists(atPath: directory.path) {
             /// A manifest someone broke reads as nothing: the folder is still ours by its
@@ -110,7 +127,8 @@ public struct MeetingPublication: Codable, Equatable, Sendable {
             files = try update(target, source: source, media: media, next: next, last: nil)
             try fm.moveItem(at: target, to: directory)
         }
-        return fingerprints(of: files)
+        let written = fingerprints(of: files)
+        return (written, written.count == files.count && SharedTrack.all(in: source).allSatisfy { written[$0.name] != nil })
     }
 
     private func update(_ target: URL, source: URL, media: URL, next: SharedMeeting, last: SharedMeeting?) throws -> [String] {
@@ -178,14 +196,17 @@ public struct MeetingPublication: Codable, Equatable, Sendable {
     /// "Meeting 2.json"). Only a manifest whose contents say it is this meeting's is one of
     /// ours; anything else in the folder was put there by someone.
     private func conflictCopies(in target: URL) -> [URL] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? []
-        return names.filter { $0 != SharedMeeting.manifest && $0.hasPrefix("Meeting") && $0.hasSuffix(".json") }
-            .map(target.appendingPathComponent)
+        conflictNames(in: target).map { target.appendingPathComponent($0) }
             .filter { file in
                 struct Identity: Decodable { let id: UUID; let mediaStamp: String }
                 guard (try? SharedFiles.requireFile(file)) != nil, let data = try? Data(contentsOf: file) else { return false }
                 return (try? JSONDecoder().decode(Identity.self, from: data))?.id == id
             }
+    }
+
+    private func conflictNames(in target: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? [])
+            .filter { $0 != SharedMeeting.manifest && $0.hasPrefix("Meeting") && $0.hasSuffix(".json") }
     }
 
     private func removeConflictCopies() {
