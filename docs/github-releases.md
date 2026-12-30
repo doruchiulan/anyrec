@@ -71,6 +71,14 @@ default branch. If publication failed after creating a draft release, inspect it
 assets and either finish that draft manually or remove the draft before retrying.
 Published release tags must not be moved or reused.
 
+## Notarization order
+
+The CLI submission runs while the app and disk image are packaged. The app
+still needs its ticket before it goes into the DMG. The release script waits
+for the CLI result before writing checksums, even if the DMG finishes first.
+If packaging fails, the script waits for the CLI submission before the runner
+removes its temporary keychain.
+
 ## Build the installer
 
 With Python 3.11 or later available as `python3`, run:

@@ -27,11 +27,16 @@ class ReleaseTests(unittest.TestCase):
         result = self.run_command('git', '-C', str(self.root), *args)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def tag_fixture(self):
-        (self.root / 'scripts').mkdir()
+    def version_fixture(self):
+        scripts = self.root / 'scripts'
+        scripts.mkdir()
         source = self.root / 'Sources/anyrec'
         source.mkdir(parents=True)
         (source / 'AnyRec.swift').write_text('version: "1.2.3",\n')
+        return scripts
+
+    def tag_fixture(self):
+        self.version_fixture()
         shutil.copy(ROOT / 'scripts/release-tag.sh', self.root / 'scripts')
         self.git('init', '-q')
         self.git('config', 'user.name', 'Release Test')
@@ -113,38 +118,52 @@ esac
         self.assertIn('stapler staple AnyRec.app', log)
         self.assertIn('stapler validate AnyRec.app', log)
 
-    def test_release_preserves_app_bundle_failure_output(self):
-        scripts = self.root / 'scripts'
-        scripts.mkdir()
-        source = self.root / 'Sources/anyrec'
-        source.mkdir(parents=True)
-        (source / 'AnyRec.swift').write_text('version: "1.2.3",\n')
+    def release_fixture(self):
+        scripts = self.version_fixture()
         shutil.copy(ROOT / 'scripts/release.sh', scripts)
         (scripts / 'signing.sh').write_text(
             'SIGN_IDENTITY=test\nnotarize_archive() { return 0; }\n')
-        (scripts / 'embed-whisper.sh').write_text('embed_whisper() { return 0; }\n')
-        (scripts / 'embed-sparkle.sh').write_text('embed_sparkle() { return 0; }\nsign_sparkle() { return 0; }\n')
-        bundle = scripts / 'bundle-app.sh'
-        bundle.write_text('#!/bin/bash\necho "app linker failure"\nexit 1\n')
-        bundle.chmod(0o700)
-        binary = self.root / 'anyrec'
-        binary.write_text('fixture')
+        (scripts / 'embed-whisper.sh').write_text('embed_whisper() { mkdir -p "$2"; }\n')
+        (self.root / 'anyrec').write_text('fixture')
         self.env.update(PATH=f'{self.root}:{os.environ["PATH"]}',
                         TEST_BINARY_DIR=str(self.root), ANYREC_REQUIRE_NOTARIZATION='1')
         self.tool('swift', 'echo "$TEST_BINARY_DIR"\n')
         self.tool('codesign', 'exit 0\n')
         self.tool('ditto', 'touch "${@: -1}"\n')
-        self.tool('tar', 'exit 0\n')
+        self.tool('lipo', 'exit 0\n')
+        return scripts
+
+    def test_release_preserves_app_bundle_failure_output(self):
+        scripts = self.release_fixture()
+        self.tool('scripts/bundle-app.sh', 'echo "app linker failure"\nexit 1\n')
         result = self.run_command('bash', str(scripts / 'release.sh'), '1.2.3')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('app linker failure', result.stdout + result.stderr)
 
+    def test_release_overlaps_cli_notarization_and_checks_its_result(self):
+        scripts = self.release_fixture()
+        self.tool('scripts/bundle-app.sh', 'exit 0\n')
+        self.tool('scripts/package-app.sh', 'touch "$2"\n')
+        (scripts / 'signing.sh').write_text('''
+SIGN_IDENTITY=test
+notarize_archive() {
+    for attempt in {1..100}; do
+        if [[ -f dist/AnyRec-1.2.3.dmg ]]; then return "$TEST_RESULT"; fi
+        sleep 0.05
+    done
+    return 2
+}
+''')
+        for status in ['0', '1']:
+            with self.subTest(status=status):
+                self.env['TEST_RESULT'] = status
+                result = self.run_command('bash', str(scripts / 'release.sh'), '1.2.3')
+                self.assertEqual(result.returncode == 0, status == '0', result.stderr)
+                self.assertEqual((self.root / 'dist/SHA256SUMS').exists(), status == '0')
+                self.assertFalse((self.root / 'dist/cli-notarization.zip').exists())
+
     def test_bundle_sets_sdk_metadata_without_linker_overrides(self):
-        scripts = self.root / 'scripts'
-        scripts.mkdir()
-        source = self.root / 'Sources/anyrec'
-        source.mkdir(parents=True)
-        (source / 'AnyRec.swift').write_text('version: "1.2.3",\n')
+        scripts = self.version_fixture()
         resources = self.root / 'Resources'
         resources.mkdir()
         (resources / 'AppIcon.icns').touch()

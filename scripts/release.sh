@@ -41,18 +41,25 @@ codesign --verify --strict --deep "$CLI/bin/anyrec"
 
 CLI_ZIP="$DIST/cli-notarization.zip"
 ditto -c -k --keepParent "$CLI" "$CLI_ZIP"
-if ! notarize_archive "$CLI_ZIP" && [[ "${ANYREC_REQUIRE_NOTARIZATION:-0}" == 1 ]]; then
-	echo "CLI notarization failed; release stopped" >&2
-	exit 1
-fi
-rm "$CLI_ZIP"
+notarize_archive "$CLI_ZIP" &
+notary_pid=$!
+trap 'wait "$notary_pid" || true; rm -f "$CLI_ZIP"' EXIT
 
 TARBALL="$DIST/anyrec-$VERSION-universal.tar.gz"
-tar -czf "$TARBALL" -C "$CLI" bin Frameworks
 
 "$ROOT/scripts/bundle-app.sh" release
 DMG="$DIST/AnyRec-$VERSION.dmg"
 "$ROOT/scripts/package-app.sh" "$DIST/AnyRec.app" "$DMG"
+
+notary_status=0
+wait "$notary_pid" || notary_status=$?
+trap - EXIT
+rm "$CLI_ZIP"
+if [[ "$notary_status" != 0 && "${ANYREC_REQUIRE_NOTARIZATION:-0}" == 1 ]]; then
+	echo "CLI notarization failed. Release stopped." >&2
+	exit 1
+fi
+tar -czf "$TARBALL" -C "$CLI" bin Frameworks
 
 (cd "$DIST" && shasum -a 256 "AnyRec-$VERSION.dmg" "anyrec-$VERSION-universal.tar.gz" > SHA256SUMS)
 
