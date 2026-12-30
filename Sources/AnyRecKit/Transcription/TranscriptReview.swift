@@ -127,35 +127,24 @@ public enum TranscriptReviewer {
         let original = candidates.primary.transcript
         let batches = ReviewPrompt.batches(for: original)
         progress("Reviewing transcript with \(provider.name) — 0 of \(batches.count)…")
-        let results = try await withThrowingTaskGroup(of: BatchResult.self) { group in
-            var next = 0
-            var finished: [BatchResult] = []
-            func start() {
-                let index = next, range = batches[index]
-                next += 1
-                group.addTask {
-                    try Task.checkCancellation()
-                    do {
-                        let input = try ReviewPrompt.input(candidates, range: range, sheet: sheet)
-                        let output = try await complete(ReviewPrompt.instructions, input, provider)
-                        try Task.checkCancellation()
-                        return BatchResult(index: index, range: range,
-                                           reply: try validated(output, original: original, range: range), failure: nil)
-                    } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        return BatchResult(index: index, range: range, reply: nil, failure: Self.reason(error))
-                    }
-                }
+        var results: [BatchResult] = []
+        try await ConcurrentBatches.run(Array(batches.enumerated())) { index, range in
+            do {
+                let input = try ReviewPrompt.input(candidates, range: range, sheet: sheet)
+                let output = try await complete(ReviewPrompt.instructions, input, provider)
+                try Task.checkCancellation()
+                return BatchResult(index: index, range: range,
+                                   reply: try validated(output, original: original, range: range), failure: nil)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                return BatchResult(index: index, range: range, reply: nil, failure: Self.reason(error))
             }
-            while next < min(concurrency, batches.count) { start() }
-            while let result = try await group.next() {
-                finished.append(result)
-                progress("Reviewing transcript with \(provider.name) — \(finished.count) of \(batches.count)…")
-                if next < batches.count { start() }
-            }
-            return finished.sorted { $0.index < $1.index }
+        } finished: {
+            results.append($0)
+            progress("Reviewing transcript with \(provider.name) — \(results.count) of \(batches.count)…")
         }
+        results.sort { $0.index < $1.index }
         try Task.checkCancellation()
 
         var lines = original.utterances

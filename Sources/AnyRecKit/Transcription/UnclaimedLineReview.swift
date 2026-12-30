@@ -13,9 +13,8 @@ import Foundation
 /// rather than a hundred confirmations of words cut off a sentence; the likely ones are
 /// listed with their reasons to check; a line nobody can tell stays unclaimed.
 public enum UnclaimedLineReview {
-    /// Lines per request, and how many requests are in flight at once.
+    /// Lines per request.
     static let batchSize = 40
-    static let concurrency = 3
     /// Lines either side of each one.
     static let context = 3
 
@@ -145,25 +144,12 @@ public enum UnclaimedLineReview {
         let spans = participants?.spans ?? []
         let batches = stride(from: 0, to: indexes.count, by: batchSize).map { Array(indexes[$0..<min($0 + batchSize, indexes.count)]) }
         progress("Asking \(provider.name) who said \(indexes.count) unclaimed lines…")
-        let replies = try await withThrowingTaskGroup(of: Placement?.self) { group in
-            var next = 0
-            var results: [Placement?] = []
-            func start() {
-                let batch = batches[next]
-                next += 1
-                group.addTask {
-                    let input = try Self.input(batch, lines: lines, voices: voices, spans: spans, people: people.names)
-                    guard let output = try? await complete(instructions, input, provider) else { return nil }
-                    return Self.parse(output, batch: batch, lines: lines, people: people)
-                }
-            }
-            while next < min(concurrency, batches.count) { start() }
-            while let result = try await group.next() {
-                results.append(result)
-                if next < batches.count { start() }
-            }
-            return results
-        }
+        var replies: [Placement?] = []
+        try await ConcurrentBatches.run(batches) { batch in
+            let input = try Self.input(batch, lines: lines, voices: voices, spans: spans, people: people.names)
+            guard let output = try? await complete(instructions, input, provider) else { return Placement?.none }
+            return Self.parse(output, batch: batch, lines: lines, people: people)
+        } finished: { replies.append($0) }
         guard replies.contains(where: { $0 != nil }) else {
             throw TranscriptionError.engineFailed(engine: "review", log: "\(provider.name) did not answer who said the unclaimed lines.")
         }
