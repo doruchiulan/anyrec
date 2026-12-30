@@ -33,8 +33,9 @@ struct SetupScreen {
 
     mutating func run() async -> RecordingConfiguration? {
         while true {
-            Terminal.write(render())
-            switch Terminal.readKey() {
+            let size = Terminal.size()
+            Terminal.write(render(columns: size.columns))
+            switch pollUntilRedraw(size: size) {
             case .up: move(-1)
             case .down, .character("\t"): move(1)
             case .character("k"): move(-1)
@@ -47,6 +48,14 @@ struct SetupScreen {
             default: break
             }
         }
+    }
+
+    private func pollUntilRedraw(size: (rows: Int, columns: Int)) -> Key? {
+        let deadline = ContinuousClock.now + .seconds(1)
+        repeat {
+            if let key = Terminal.readKey() { return key }
+        } while ContinuousClock.now < deadline && Terminal.size() == size
+        return nil
     }
 
     private mutating func move(_ delta: Int) {
@@ -134,11 +143,12 @@ struct SetupScreen {
         configuration.followsDefaultMicrophone = false
     }
 
-    private func render() -> String {
+    private func render(columns: Int) -> String {
         var lines = ["", "  " + styled("anyrec", .bold, .cyan), ""]
+        let valueWidth = max(20, columns - 20)
 
         for row in Row.allCases where row != .start {
-            lines.append(line(row))
+            lines.append(line(row, valueWidth: valueWidth))
         }
 
         lines += ["", startLine(), ""]
@@ -150,9 +160,9 @@ struct SetupScreen {
             + "\r\n" + Terminal.clearToEnd
     }
 
-    private func line(_ row: Row) -> String {
+    private func line(_ row: Row, valueWidth: Int) -> String {
         let name = row.label.padding(toLength: 12, withPad: " ", startingAt: 0)
-        let value = clip(value(row), to: max(20, Terminal.size().columns - 20))
+        let value = clip(value(row), to: valueWidth)
         return cursor == row
             ? "  " + styled("› \(name)\(value)", .bold, .cyan)
             : "    " + styled(name, .dim) + value
