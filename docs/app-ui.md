@@ -44,6 +44,9 @@
   SwiftUI's scene environment: it is outside every scene, where `openWindow` and
   `openSettings` do nothing, so it goes through the `openLibrary` and `openSettings`
   closures `AnyRecCommands` leaves on `RecordingController`.
+- Failed starts and unexpected capture errors bring AnyRec forward with an alert,
+  including for automatic recordings. The panel keeps the reason. Cancelling
+  the system picker or closing a recorded window remains a normal exit.
 - The menu bar picks with `SCContentSharingPicker`, not a list of titles. Two
   windows called "Meet — Meeting" are one word apart in a menu and a screen apart
   in front of you. `PickedContent` reads the selection back to a `CaptureTarget`
