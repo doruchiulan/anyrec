@@ -82,15 +82,15 @@ struct Speakers: AsyncParsableCommand {
         }
 
         let given = try parse(name)
+        if !given.isEmpty { return SpeakerPrompt.apply(given, in: folder) }
+
         let speakers = RecordingSpeakers.read(in: folder)
         let asking = speakers.map(SpeakerPrompt.questions) ?? []
-        if !given.isEmpty {
-            SpeakerPrompt.apply(given, in: folder)
-        } else if Terminal.isInteractive, let speakers, !asking.isEmpty {
+        if Terminal.isInteractive, let speakers, !asking.isEmpty {
             let answers = SpeakerPrompt.ask(asking, in: speakers)
             if !answers.isEmpty { SpeakerPrompt.name(answers, in: folder) }
         } else {
-            print(SpeakerPrompt.listing(in: folder))
+            print(SpeakerPrompt.listing(speakers))
             if let speakers {
                 for row in asking { print("\n" + SpeakerPrompt.describe(row, in: speakers)) }
             }
