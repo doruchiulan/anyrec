@@ -449,6 +449,13 @@ final class RecordingController {
         library.first { $0.directory == selection }
     }
 
+    /// One recording's entry, for a change that should not wait for `reloadLibrary`'s scan of all of them.
+    func reloadEntry(_ directory: URL) async {
+        let entry = await Task.detached(priority: .userInitiated) { RecordingLibrary.entry(at: directory) }.value
+        guard let index = library.firstIndex(where: { $0.directory == entry.directory }), library[index] != entry else { return }
+        library[index] = entry
+    }
+
     /// The recordings folder in use.
     var recordingsFolder: URL { URL(fileURLWithPath: configuration.outputRoot.expandingTilde) }
 

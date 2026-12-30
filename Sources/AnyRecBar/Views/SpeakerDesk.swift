@@ -152,8 +152,7 @@ final class SpeakerDesk {
             do { return .success(try await UnclaimedLineReview.suggest(in: directory, using: provider)) } catch { return .failure(error) }
         }.value
         controller.reloadPeople()
-        await controller.reloadLibrary()
-        await load()
+        await refresh()
         switch result {
         case .success(let outcome):
             failure = nil
@@ -210,14 +209,19 @@ final class SpeakerDesk {
         failure = nil
         savedVoice = false
         controller.reloadPeople()
+        Task { await refresh() }
+    }
+
+    /// The panel, then the page (its entry's revision moves), before the scan of the whole library.
+    private func refresh() async {
+        await load()
         Task {
+            await controller.reloadEntry(directory)
             await controller.reloadLibrary()
-            await load()
         }
     }
 
-    /// Each change is one small file and a re-render, so it runs here and then the library
-    /// is re-read: the entry's revision moves and the page reloads what it shows.
+    /// Each change is one small file and a re-render, so it runs here.
     private func perform(_ change: () throws -> [URL]) {
         guard !busy, !readOnly else { return }
         var before = snapshot()
@@ -233,9 +237,6 @@ final class SpeakerDesk {
         history.append(before)
         if history.count > 20 { history.removeFirst() }
         controller.reloadPeople()
-        Task {
-            await controller.reloadLibrary()
-            await load()
-        }
+        Task { await refresh() }
     }
 }
