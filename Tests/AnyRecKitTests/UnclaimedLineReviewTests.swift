@@ -64,11 +64,17 @@ struct UnclaimedLineReviewTests {
 
         let outcome = try await UnclaimedLineReview.suggest(in: directory, using: .claude, progress: { _ in }) { instructions, _, _ in
             #expect(instructions == UnclaimedLineReview.instructions)
+            try TranscriptStore.updateSpeakers(in: directory) { layer, _ in
+                layer.voices?.voices[0].name = "Robin"
+                layer.voices?.voices[0].namedByOwner = true
+            }
             return self.reply
         }
         #expect(outcome.asked == 3 && outcome.placement.sure.count == 1 && outcome.placement.likely.count == 1)
         var current = try #require(RecordingTranscript.read(in: directory))
         #expect(current.transcript.utterances.map(\.speaker) == lines.map(\.speaker))
+        #expect(current.voices?.voices.first?.name == "Robin")
+        #expect(current.voices?.voices.first?.namedByOwner == true)
         #expect(current.pendingSpeakerChanges.map(\.line) == [1, 3])
 
         /// "Yeah." was asked about and left unanswered: it is not asked about again, and the
