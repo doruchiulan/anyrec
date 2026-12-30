@@ -475,9 +475,13 @@ public struct VoiceLibrary: Sendable, Equatable {
                 at: directory, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension == "json" })
         var kept: Set<URL> = []
+        let encoder = JSONEncoder()
+        // The default key order differs between runs, which would make every file look changed.
+        encoder.outputFormatting = .sortedKeys
         for person in people {
             let url = directory.appendingPathComponent(Self.fileName(for: person.name))
-            try JSONEncoder().encode(person).write(to: url, options: .atomic)
+            let data = try encoder.encode(person)
+            if (try? Data(contentsOf: url)) != data { try data.write(to: url, options: .atomic) }
             kept.insert(url.standardizedFileURL)
         }
         // A file `load` could not read was never in `people`, so its absence is no removal.
