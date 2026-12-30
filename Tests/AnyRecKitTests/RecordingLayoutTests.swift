@@ -130,7 +130,8 @@ struct RecordingLayoutTests {
         let old = root.appendingPathComponent("old")
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
         try Data(#"{"title":"T","width":1,"height":1,"fps":1}"#.utf8).write(to: RecordingLayout(directory: old).writeURL("recording.json"))
-        #expect(RecordingInfo.read(old)?.startedAt == nil && RecordingInfo.read(old)?.id == nil)
+        let decoded = try #require(RecordingInfo.read(old))
+        #expect(decoded.startedAt == nil && decoded.id == nil)
     }
 
     @Test("Transcript.md and Summary.md are the only renderings, rewritten with the selection; SRT is on demand")

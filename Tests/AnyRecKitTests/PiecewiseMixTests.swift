@@ -118,7 +118,7 @@ struct PiecewiseFFmpegTests {
         let near = { (time: Double) in found.contains { abs($0 - time) < 0.003 } }
         #expect(near(0.8) && near(10.8) && near(29.8))
         #expect(near(31.0) && near(45.0) && near(59.0))
-        #expect(!near(30.0) || near(29.8), "nothing from the skipped stretch is doubled")
+        #expect(!near(30.0), "the click at the transition should appear only at 29.8 seconds")
     }
 
     @Test("every graph runs with a drifting and stepping shift on both tracks", arguments: [true, false])

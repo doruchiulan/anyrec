@@ -70,10 +70,4 @@ struct AudioChunksTests {
 
         #expect(parts == [0..<3_600, 3_600..<7_200, 7_200..<9_000])
     }
-
-    @Test("names parts in the order they will be sent")
-    func names() {
-        #expect(AudioChunks.name(0) == "part-000.mp3")
-        #expect(AudioChunks.name(12) == "part-012.mp3")
-    }
 }

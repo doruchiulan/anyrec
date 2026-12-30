@@ -27,14 +27,18 @@ struct MergeIntegrationTests {
     private func recording(video codec: [String] = ["-c:v", "mpeg4"]) throws -> (OutputPlan, URL)? {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("anyrec-merge-\(UUID())")
         let plan = try OutputPlan.create(in: root, named: "rec-2026-11-03-100842")
-        guard try ffmpeg(["-f", "lavfi", "-i", "testsrc=size=64x48:rate=30:duration=3"] + codec
-                         + ["-frames:v", "\(Self.frames)", plan.screen.path]) else {
+        let inputs = [
+            "-f", "lavfi", "-i", "testsrc=size=64x48:rate=30:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=3",
+        ]
+        let video = ["-map", "0:v"] + codec + ["-frames:v", "\(Self.frames)", plan.screen.path]
+        guard try ffmpeg(inputs + video + [
+            "-map", "1:a", "-c:a", "aac", plan.systemAudio.path,
+            "-map", "2:a", "-c:a", "aac", plan.microphone.path,
+        ]) else {
             try? FileManager.default.removeItem(at: root)
             return nil
-        }
-        for (url, tone) in [(plan.systemAudio, 440), (plan.microphone, 660)] {
-            try #require(try ffmpeg(["-f", "lavfi", "-i", "sine=frequency=\(tone):sample_rate=48000:duration=3",
-                                     "-c:a", "aac", url.path]))
         }
         try RecordingInfo(title: "Design review - Acme - 2 new items - Slack", bundleID: "com.tinyspeck.slackmacgap",
                           width: 64, height: 48, fps: 30).write(to: plan.directory)
@@ -79,7 +83,7 @@ struct MergeIntegrationTests {
         let audio = plan.directory.appendingPathComponent("Design review - Acme – Slack – 2026-11-03 10.08.m4a")
         #expect(first.mixedAudio == .written(audio))
         #expect(RecordingMedia.mixedAudio(in: plan.directory) == audio)
-        try await expectSameAudio(audio, as: first.output)
+        try await expectSameAudio(audio, duration: try #require(facts.audio.first))
 
         /// Again, with only the merged file to take the picture from — a retried job, or a
         /// new mix decision.
@@ -91,17 +95,16 @@ struct MergeIntegrationTests {
         #expect(again.video.count == 1 && again.video.first?.frames == Self.frames)
         #expect(again.audio.count == 1)
         #expect(second.mixedAudio == .written(audio))
-        try await expectSameAudio(audio, as: second.output)
+        try await expectSameAudio(audio, duration: try #require(again.audio.first))
         #expect(try leftovers(in: plan).isEmpty)
         #expect(RecordingLibrary.entry(at: plan.directory).tracks == 3)
     }
 
     /// One audio stream, no picture, and the same length as the merged file's audio.
-    private func expectSameAudio(_ audio: URL, as merged: URL) async throws {
+    private func expectSameAudio(_ audio: URL, duration: TimeInterval) async throws {
         let alone = try await MediaFacts.read(audio)
-        let inside = try #require(try await MediaFacts.read(merged).audio.first)
         #expect(alone.video.isEmpty && alone.audio.count == 1)
-        #expect(abs((alone.audio.first ?? 0) - inside) < 0.03)
+        #expect(abs((alone.audio.first ?? 0) - duration) < 0.03)
     }
 
     @Test("mixed audio that cannot be kept leaves the merged file as it is, and no earlier mix beside it")

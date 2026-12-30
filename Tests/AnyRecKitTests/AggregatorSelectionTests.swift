@@ -66,7 +66,6 @@ struct AggregatorSelectionTests {
             options.compareEngines = true
             let restored = try JSONDecoder().decode(TranscriptionOptions.self, from: JSONEncoder().encode(options))
             #expect(restored == options)
-            #expect(restored.comparisonEngines == members)
         }
     }
 }

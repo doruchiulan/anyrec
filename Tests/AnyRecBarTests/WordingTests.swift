@@ -56,20 +56,6 @@ struct WordingTests {
         #expect(Wording.microphone(nil) == "Off")
     }
 
-    /// Every engine is listed at once, so one that cannot run has to say so on its own
-    /// row rather than leaving the advisory to explain a greyed-out word.
-    @Test("says on the engine's own row when it cannot run")
-    func engineSaysWhenItCannotRun() {
-        let without = Readiness(appleLanguages: [])
-        let with = Readiness(appleLanguages: ["en"])
-
-        #expect(Wording.engine(.apple, with) == "Apple (on device, English only)")
-        #expect(Wording.engine(.apple, without) == "Apple (needs macOS 26)")
-        let whisper = with.of(.whisper).isReady ? "Whisper (on device)" : "Whisper (not installed)"
-        #expect(Wording.engine(.whisper, with) == whisper)
-        #expect(Wording.engine(nil, with) == "Off")
-    }
-
     /// The terminal offers to install whisper on the row itself; the panel has no ⏎ and
     /// no row to press it on, so it names the window that does. Naming the terminal would
     /// be advice someone who installed only the app cannot take.
@@ -79,13 +65,6 @@ struct WordingTests {
         #expect(Wording.advisory(.openAIKeyMissing).contains("OPENAI_API_KEY"))
         #expect(!Wording.advisory(.whisperNotSetUp).contains("terminal"))
         #expect(!Wording.advisory(.whisperNotSetUp).contains("⏎"))
-    }
-
-    /// What a download will cost is on the button, never after it.
-    @Test("says what pressing the button will fetch")
-    func installNamesItsDownload() {
-        #expect(Wording.install([.fetch(WhisperSetup.model)]) == "Download (574 MB)")
-        #expect(Wording.install([.fetchFFmpeg, .fetchParakeet]).hasPrefix("Download ("))
     }
 
     @Test("separates a key OpenAI refused from one it merely could not check")

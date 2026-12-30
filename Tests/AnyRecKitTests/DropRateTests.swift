@@ -4,13 +4,9 @@ import Testing
 
 @Suite("DropRate")
 struct DropRateTests {
-    @Test("stays quiet about a stray buffer in a long recording")
-    func strayBuffer() {
-        #expect(DropRate.worthReporting(1, of: 8000) == false)
-    }
-
     @Test("reports a shortfall past half a percent")
     func sustainedShortfall() {
+        #expect(!DropRate.worthReporting(1, of: 8000))
         #expect(DropRate.worthReporting(41, of: 8000))
         #expect(DropRate.worthReporting(40, of: 8000) == false)
     }

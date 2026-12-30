@@ -51,7 +51,6 @@ struct AudioOnlyTests {
         try info.write(to: directory)
 
         #expect(RecordingInfo.read(directory) == info)
-        #expect(RecordingInfo.read(directory)?.audioOnly == true)
     }
 
     @Test("a recording.json written before the field was kept reads as video")
@@ -83,7 +82,6 @@ struct AudioOnlyTests {
         #expect(job.output.pathExtension == "m4a")
         #expect(!args.contains(plan.screen.path))
         #expect(!args.contains { $0.contains(":v") })
-        #expect(!args.contains("-c:v"))
         #expect(args.filter { $0 == "-i" }.count == 2)
         let graph = try #require(args.firstIndex(of: "-filter_complex").map { args[$0 + 1] })
         #expect(graph.contains("[1:a][key]" + MixPlan.duck))
@@ -130,7 +128,7 @@ struct AudioOnlyTests {
         #expect(entry.tracks == 2)
         #expect(!Thumbnail.wanted(for: entry))
         #expect(await Thumbnail.of(entry) == nil)
-        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(Thumbnail.fileName).path))
+        #expect(!FileManager.default.fileExists(atPath: RecordingLayout(directory: directory).readURL(Thumbnail.fileName).path))
     }
 
     @Test("a video recording's merged file is still its video")

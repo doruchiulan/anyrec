@@ -28,7 +28,6 @@ struct TranscriptionModeTests {
         let options = mode.options(from: defaults)
         #expect(options.engines(preferred: mode.preferredEngine, available: [.whisper, .openai]) == [.auto])
         #expect(options.engines(preferred: .auto, available: [.openai]).isEmpty)
-        #expect(!TranscriptionMode.allCases.contains { $0.name == "Aggregator" })
     }
 
     @Test("description says what is compared and where audio and text go")

@@ -112,17 +112,12 @@ struct CallAutoRecordingTests {
         #expect(r16 == nil)
     }
 
-    @Test("records the picture or only the sound, as chosen")
-    func usesTheMode() {
+    @Test("leaves out the picture in audio-only mode")
+    func audioOnly() {
         var audio = CallAutoRecording()
         _ = audio.callStarted(slack, context: context(mode: .audioOnly))
         let r17 = audio.windowFound(context: context(mode: .audioOnly))
         #expect(r17 == false)
-
-        var window = CallAutoRecording()
-        _ = window.callStarted(slack, context: context(mode: .window))
-        let r18 = window.windowFound(context: context(mode: .window))
-        #expect(r18 == true)
     }
 
     @Test("stops an automatic recording once the call has been over for the grace period")

@@ -25,9 +25,6 @@ final class DiarizeStub: URLProtocol {
     }
 }
 
-/// "Speaker letters are only consistent within a single request" (OpenAITranscriber.Model).
-/// A call whose speech spans more than an hour is still cut into several uploads, and the
-/// letters that come back are used as if they were one set.
 @Suite("OpenAI diarized transcript of a call longer than one upload",
        .enabled(if: Muxer.ffmpegPath() != nil), .serialized)
 struct OpenAIDiarizeUploadsTests {
@@ -37,9 +34,10 @@ struct OpenAIDiarizeUploadsTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let call = directory.appendingPathComponent("call.m4a")
+        // Keep real timestamps on both sides of the upload limit without encoding an hour of silence.
         let made = try Shell.run(try #require(Muxer.ffmpegPath()), [
-            "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono",
-            "-t", "3700", "-c:a", "aac", "-b:a", "16k", call.path,
+            "-nostdin", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=3700",
+            "-af", "aselect='lt(t,16)+gte(t,3610)'", "-c:a", "aac", "-b:a", "16k", call.path,
         ])
         try #require(made.succeeded)
 
@@ -56,7 +54,8 @@ struct OpenAIDiarizeUploadsTests {
         #expect(DiarizeStub.requests == 2, "3,690 s of call goes up as two requests")
         let first = try #require(speech.utterances.first { $0.text == "Request 1" })
         let second = try #require(speech.utterances.first { $0.text == "Request 2" })
-        #expect(second.start > 3_600, "the second request's line is placed in the second hour")
+        #expect(first.start == 11)
+        #expect(second.start == 3_611)
         #expect(first.speaker != second.speaker,
                 "both lines carry \(first.speaker): two requests lettered separately are shown as one voice")
     }
