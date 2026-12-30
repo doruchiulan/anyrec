@@ -3,9 +3,11 @@ on: pull_request
 permissions:
   contents: read
 jobs:
-  website-demo:
-    name: Compile website demo
-    runs-on: macos-26
+  changes:
+    name: Check website demo inputs
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.inputs.outputs.skip }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -26,10 +28,20 @@ jobs:
           while IFS= read -r -d '' path; do
             case "$path" in
               docs/*|release-notes/*|website/*|Formula/*|Casks/*|AGENTS.md|README.md|NOTICE.md|LICENSE) ;;
+              Sources/anyrec/*|Tests/*|Samples/*|scripts/*) ;;
               *) exit 0 ;;
             esac
           done < "$files"
           echo "skip=true" >> "$GITHUB_OUTPUT"
+
+  website-demo:
+    name: Compile website demo
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.skip != 'true') }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Compile the website demo scenes
-        if: steps.inputs.outputs.skip != 'true'
         run: swift build --product AnyRecBar -Xswiftc -DANYREC_WEBSITE_DEMO
