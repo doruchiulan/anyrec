@@ -86,7 +86,7 @@ public enum RecordingLibrary {
             summary: summary, unnamedVoices: current?.unnamedSpeaking ?? 0,
             hasUnclaimedLines: current?.transcript.utterances.contains { $0.speaker == .others } == true,
             info: info, customTitle: RecordingTitle.read(in: directory),
-            preview: preview(summary: summary, transcript: current?.named),
+            preview: preview(summary: summary, transcript: current?.transcript),
             revision: TranscriptStore.revision(of: TranscriptStore.layerFiles(in: directory)
                 + [plan.layout.readURL(TranscriptTranslation.fileName)]),
             noSpeechDetected: TranscriptStore.noSpeechDetected(in: directory))
@@ -99,10 +99,13 @@ public enum RecordingLibrary {
         }
         guard let lines = transcript?.utterances, !lines.isEmpty else { return nil }
         var text = ""
-        for line in lines where text.count < 160 {
+        for line in lines {
             text += (text.isEmpty ? "" : " ") + line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let end = text.index(text.startIndex, offsetBy: 160, limitedBy: text.endIndex) {
+                return String(text[..<end])
+            }
         }
-        return text.isEmpty ? nil : String(text.prefix(160))
+        return text.isEmpty ? nil : text
     }
 
     static func firstSentence(of text: String) -> String {
