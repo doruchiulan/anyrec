@@ -106,8 +106,11 @@ public struct MeetingFilter: Sendable {
     func matches(_ meeting: MeetingDetails) -> Bool {
         (query.map { meeting.title.meetingContains($0) } ?? true)
             && (participant.map { name in meeting.participantNames.contains { $0.meetingContains(name) } } ?? true)
-            && (after.map { meeting.startedAt >= $0 } ?? true)
-            && (before.map { meeting.startedAt < $0 } ?? true)
+            && includes(meeting.startedAt)
+    }
+
+    func includes(_ start: Date) -> Bool {
+        (after.map { start >= $0 } ?? true) && (before.map { start < $0 } ?? true)
     }
 }
 

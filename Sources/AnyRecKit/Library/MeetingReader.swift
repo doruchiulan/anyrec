@@ -12,10 +12,13 @@ public struct MeetingReader: Sendable {
         self.root = resolved
     }
 
-    func directories() throws -> [URL] {
+    /// An undated folder stays in any range: it may belong there, and its warnings say why nobody can tell.
+    func directories(in range: MeetingFilter = .init()) throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
             .filter { safeDirectory($0) && RecordingLibrary.isRecording($0) }
-            .map { ($0, RecordingLibrary.started($0)) }
+            .map { ($0, RecordingLibrary.knownStart($0)) }
+            .filter { _, start in start.map(range.includes) ?? true }
+            .map { ($0, $1 ?? RecordingLibrary.started($0)) }
             .sorted { ($0.1, $0.0.lastPathComponent) > ($1.1, $1.0.lastPathComponent) }
             .map(\.0)
     }
