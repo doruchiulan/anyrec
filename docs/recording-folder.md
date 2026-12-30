@@ -34,7 +34,10 @@ What a recording folder holds, how an old folder migrates and what counts as cac
   it once at launch before the library is first read, off the main thread, skipping a
   folder being recorded or processed (`RecordingController.migrateRecordings`); the CLI
   migrates the one folder `transcribe`, `speakers` or `compress` is about to write to; the
-  MCP server and the library's readers never migrate. The default root is
+  MCP server and the library's readers never migrate. The migration report counts
+  successful moves, directory creation, metadata writes, missing renderings restored
+  and folder renames. It does not walk the cache or compare recursive file lists.
+  The default root is
   `~/Library/Application Support/anyrec/Recordings`; recordings still in
   `~/Desktop/AnyRec Recordings` are moved into it when the default is in use (the old
   folder removed only if nothing but `.DS_Store` is left), and Settings › Recording ›

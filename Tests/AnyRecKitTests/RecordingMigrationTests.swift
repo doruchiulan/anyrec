@@ -127,6 +127,19 @@ struct RecordingMigrationTests {
         #expect(try fm.contentsOfDirectory(atPath: root.path).count == 1)
     }
 
+    @Test("filling in only the start date counts as a change exactly once")
+    func metadataOnly() throws {
+        let root = try scratch()
+        defer { try? fm.removeItem(at: root) }
+        let folder = root.appendingPathComponent("2026-03-04 09.30 Example", isDirectory: true)
+        try RecordingInfo(title: "Example", bundleID: nil, width: 10, height: 10, fps: 30).write(to: folder)
+
+        let first = RecordingMigration.migrateAll(in: root)
+        #expect(first.migrated == [RecordingLayout(directory: folder).directory])
+        #expect(RecordingInfo.read(folder)?.startedAt != nil)
+        #expect(!RecordingMigration.migrateAll(in: root).changedAnything)
+    }
+
     @Test("an interrupted run is finished by the next, and a file already in place is never overwritten")
     func resumes() throws {
         let root = try scratch()
