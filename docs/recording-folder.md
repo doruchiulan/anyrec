@@ -67,3 +67,8 @@ What a recording folder holds, how an old folder migrates and what counts as cac
   that could not be made is removed rather than left holding an earlier mix, and the one
   beside a merged file the merge replaced goes with it. Compression copies the audio, so
   the pair still match. Older folders are not given one.
+- `LibraryCache` keeps an entry while the app runs and hands it back only when nothing
+  `RecordingLibrary.entry` reads has changed: the inode, size and both times of every file
+  in the five places, the folder itself and the time zone. A folder holding a link or a
+  file still in the cloud is read every time. A new input to `entry` that lies elsewhere
+  has to join `FolderSignature`. It writes nothing, and the CLI and MCP do not use it.
