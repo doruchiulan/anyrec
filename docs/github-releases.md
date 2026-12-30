@@ -13,6 +13,23 @@ notarizes both products, verifies the extracted downloads, and publishes:
 The workflow uses GitHub's `macos-26` runner and its default Xcode. See the
 [runner image inventory](https://github.com/actions/runner-images) for available tools.
 
+## Parallel builds
+
+Tests and the two release builds run on separate Macs. Each build compiles both
+executables for one architecture. The jobs use read-only repository access.
+They pass unsigned binaries to the packaging job in tar archives so framework
+links and file modes survive the transfer. The Apple Silicon archive also carries
+the universal Whisper and Sparkle frameworks and Sparkle's signing tool.
+
+The packaging job waits for all three jobs. Before importing signing credentials
+it checks that the builds and tests used the same commit, Xcode version and
+`Package.resolved`. It joins each pair of binaries with `lipo` and verifies both
+architectures. Only this job can publish. If the unsigned artifacts have expired
+after a day, rerun all jobs for the tag.
+
+A local `scripts/release.sh` still builds both architectures in one SwiftPM
+invocation. Both paths reuse the compiled app when creating the bundle.
+
 ## One-time setup
 
 Add these repository secrets under **Settings → Secrets and variables → Actions**:
@@ -86,7 +103,9 @@ The packaging script installs the pinned disk-image tools into a project-local v
 
 ```bash
 swift test
-bash -n scripts/ci-signing.sh scripts/release-tag.sh scripts/verify-release.sh
+python3 scripts/tests/test-release.py
+python3 scripts/tests/test-release-slices.py
+for script in scripts/{ci-signing,release-tag,release-slices,verify-release}.sh; do bash -n "$script" || exit 1; done
 ANYREC_REQUIRE_NOTARIZATION=1 scripts/release.sh 0.4.0
 ANYREC_REQUIRE_NOTARIZATION=1 bash scripts/verify-release.sh 0.4.0
 ```

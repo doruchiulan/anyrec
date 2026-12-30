@@ -21,8 +21,12 @@ source "$ROOT/scripts/signing.sh"
 rm -rf "$DIST"
 mkdir -p "$DIST"
 
-swift build -c release "${ARCHS[@]}"
-BIN="$(swift build -c release "${ARCHS[@]}" --show-bin-path)/anyrec"
+BIN_DIR="${2:-}"
+if [[ -z "$BIN_DIR" ]]; then
+	swift build -c release "${ARCHS[@]}"
+	BIN_DIR="$(swift build -c release "${ARCHS[@]}" --show-bin-path)"
+fi
+BIN="$BIN_DIR/anyrec"
 
 # The CLI ships as bin/anyrec plus Frameworks/whisper.framework, laid out as Homebrew
 # installs them: the binary's rpath is @executable_path/../Frameworks, and the prefix
@@ -50,7 +54,7 @@ rm "$CLI_ZIP"
 TARBALL="$DIST/anyrec-$VERSION-universal.tar.gz"
 tar -czf "$TARBALL" -C "$CLI" bin Frameworks
 
-"$ROOT/scripts/bundle-app.sh" release
+"$ROOT/scripts/bundle-app.sh" release "$BIN_DIR"
 DMG="$DIST/AnyRec-$VERSION.dmg"
 "$ROOT/scripts/package-app.sh" "$DIST/AnyRec.app" "$DMG"
 

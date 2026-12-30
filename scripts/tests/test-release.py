@@ -171,9 +171,13 @@ done
 if [[ "$*" == *--show-bin-path* ]]; then echo "$TEST_BINARY_DIR"; fi
 ''')
         self.tool('codesign', 'exit 0\n')
-        for configuration in ['debug', 'release']:
+        for configuration in ['debug', 'release', 'prebuilt']:
+            args = [configuration]
+            if configuration == 'prebuilt':
+                self.tool('swift', 'echo "unexpected rebuild" >&2\nexit 1\n')
+                args = ['release', str(self.root)]
             with self.subTest(configuration=configuration):
-                result = self.run_command('bash', str(scripts / 'bundle-app.sh'), configuration)
+                result = self.run_command('bash', str(scripts / 'bundle-app.sh'), *args)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 app_binary = self.root / 'dist/AnyRec.app/Contents/MacOS/AnyRec'
                 for architecture in ['arm64', 'x86_64']:

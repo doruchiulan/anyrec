@@ -17,16 +17,16 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  GH_REPO: ${{ github.repository }}
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
-  release:
+  test:
     runs-on: macos-26
     timeout-minutes: 60
-    permissions:
-      contents: write
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-      GH_REPO: ${{ github.repository }}
-      ANYREC_REQUIRE_NOTARIZATION: '1'
+    outputs:
+      inputs: ${{ steps.tested.outputs.fingerprint }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -34,16 +34,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate release tag and credentials
+      - name: Validate release tag and notes
         env:
           GH_TOKEN: ${{ github.token }}
-          ANYREC_CERTIFICATE_BASE64: ${{ secrets.ANYREC_CERTIFICATE_BASE64 }}
-          ANYREC_CERTIFICATE_PASSWORD: ${{ secrets.ANYREC_CERTIFICATE_PASSWORD }}
-          ANYREC_NOTARY_KEY: ${{ secrets.ANYREC_NOTARY_KEY }}
-          ANYREC_NOTARY_KEY_ID: ${{ secrets.ANYREC_NOTARY_KEY_ID }}
-          ANYREC_NOTARY_ISSUER_ID: ${{ secrets.ANYREC_NOTARY_ISSUER_ID }}
         run: |
-          bash scripts/ci-signing.sh check
           bash scripts/release-tag.sh "$RELEASE_TAG"
           if [ ! -s "release-notes/${RELEASE_TAG#v}.md" ]; then
             echo "release-notes/${RELEASE_TAG#v}.md is missing. Write the release notes and commit them before tagging." >&2
@@ -63,8 +57,89 @@ jobs:
           xcodebuild -version
           swift --version
           python3 scripts/tests/test-release.py
+          python3 scripts/tests/test-release-slices.py
           swift test --no-parallel
 
+      - id: tested
+        run: |
+          fingerprint=$(bash scripts/release-slices.sh fingerprint)
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build both products
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash scripts/release-tag.sh "$RELEASE_TAG"
+          swift build -c release --arch "$ARCH"
+          bin=$(swift build -c release --arch "$ARCH" --show-bin-path)
+          bash scripts/release-slices.sh stage "$ARCH" "$bin"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [test, build]
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      ANYREC_REQUIRE_NOTARIZATION: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag and credentials
+        env:
+          ANYREC_CERTIFICATE_BASE64: ${{ secrets.ANYREC_CERTIFICATE_BASE64 }}
+          ANYREC_CERTIFICATE_PASSWORD: ${{ secrets.ANYREC_CERTIFICATE_PASSWORD }}
+          ANYREC_NOTARY_KEY: ${{ secrets.ANYREC_NOTARY_KEY }}
+          ANYREC_NOTARY_KEY_ID: ${{ secrets.ANYREC_NOTARY_KEY_ID }}
+          ANYREC_NOTARY_ISSUER_ID: ${{ secrets.ANYREC_NOTARY_ISSUER_ID }}
+        run: |
+          bash scripts/ci-signing.sh check
+          bash scripts/release-tag.sh "$RELEASE_TAG"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: unsigned-*
+          merge-multiple: true
+      - name: Assemble universal binaries
+        env:
+          TESTED_INPUTS: ${{ needs.test.outputs.inputs }}
+        run: bash scripts/release-slices.sh assemble "$TESTED_INPUTS"
+
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: '3.13'
+          cache: ''
+      - name: Recheck for a draft or published release before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'This tag already has a release. Refusing to replace it.' >&2
+            exit 1
+          fi
       - name: Prepare signing keychain
         env:
           ANYREC_CERTIFICATE_BASE64: ${{ secrets.ANYREC_CERTIFICATE_BASE64 }}
@@ -74,10 +149,10 @@ jobs:
           ANYREC_NOTARY_ISSUER_ID: ${{ secrets.ANYREC_NOTARY_ISSUER_ID }}
         run: bash scripts/ci-signing.sh prepare
 
-      - name: Build, sign and notarize
+      - name: Package, sign and notarize
         env:
           ANYREC_SIGN_IDENTITY: ${{ vars.ANYREC_SIGN_IDENTITY }}
-        run: bash scripts/release.sh "${RELEASE_TAG#v}"
+        run: bash scripts/release.sh "${RELEASE_TAG#v}" .build/universal
 
       - name: Sign the update feed
         env:

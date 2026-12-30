@@ -24,8 +24,12 @@ fi
 
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 
-build --product AnyRecBar
-BIN="$(build --show-bin-path)/AnyRecBar"
+BIN_DIR="${2:-}"
+if [[ -z "$BIN_DIR" ]]; then
+	build --product AnyRecBar
+	BIN_DIR="$(build --show-bin-path)"
+fi
+BIN="$BIN_DIR/AnyRecBar"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
