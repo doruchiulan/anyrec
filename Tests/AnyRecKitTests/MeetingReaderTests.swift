@@ -137,10 +137,29 @@ struct MeetingReaderTests {
         let selected = RecordingLayout(directory: fixture.directory).selection
         try FileManager.default.removeItem(at: selected)
         try "Old summary".write(to: fixture.directory.appendingPathComponent("summary-apple.md"), atomically: true, encoding: .utf8)
+        try "Other engine".write(to: fixture.directory.appendingPathComponent("summary-whisper.md"), atomically: true, encoding: .utf8)
         let reader = try MeetingReader(root: fixture.root)
-        #expect(try reader.transcript(fixture.id).engine == "apple")
+        let transcript = try reader.transcript(fixture.id)
+        #expect(transcript.engine == "apple")
+        #expect(transcript.generation == "transcript-apple.json")
         #expect(try reader.summary(fixture.id).markdown == "Old summary")
         #expect(try reader.participants(fixture.id).transcriptSpeakers.first?.name == nil)
+    }
+
+    @Test("An unreadable legacy transcript warns once and keeps its generation and fallback summary")
+    func corruptLegacyTranscript() throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let layout = RecordingLayout(directory: fixture.directory)
+        try FileManager.default.removeItem(at: layout.selection)
+        try Data("bad JSON".utf8).write(to: layout.readURL("transcript-apple.json"))
+        try Data("Fallback".utf8).write(to: layout.legacyURL("summary-whisper.md"))
+        let reader = try MeetingReader(root: fixture.root)
+        let summary = try reader.summary(fixture.id)
+        #expect(summary.generation == "transcript-apple.json")
+        #expect(summary.markdown == "Fallback")
+        let warning = "Unreadable transcript-apple.json."
+        #expect(summary.warnings == [warning])
     }
 
     @Test("A generation written before layers is read as it was")
