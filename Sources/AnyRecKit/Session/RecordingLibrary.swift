@@ -49,12 +49,16 @@ public struct LibraryEntry: Sendable, Equatable, Identifiable {
 /// `speakers` find one folder; the app's library wants all of them.
 public enum RecordingLibrary {
     public static func entries(in root: URL) -> [LibraryEntry] {
+        entries(in: root) { isRecording($0) ? entry(at: $0) : nil }
+    }
+
+    /// `entry` answers nil for a folder that is not a recording.
+    static func entries(in root: URL, reading entry: (URL) -> LibraryEntry?) -> [LibraryEntry] {
         let folders =
             (try? FileManager.default.contentsOfDirectory(
                 at: root, includingPropertiesForKeys: nil)) ?? []
         return folders
-            .filter(isRecording)
-            .map(entry)
+            .compactMap(entry)
             .sorted { ($0.started, $0.name) > ($1.started, $1.name) }
     }
 

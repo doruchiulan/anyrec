@@ -199,6 +199,7 @@ final class RecordingController {
     var isQuitting = false
     @ObservationIgnored var quitWait: Task<Void, Never>?
     @ObservationIgnored var quitReply: (@MainActor (Bool) -> Void)?
+    @ObservationIgnored private var libraryCache = LibraryCache()
     private var libraryRead = UUID()
     var showsMenuBarExtra = Preferences.menuBarExtra {
         didSet { Preferences.menuBarExtra = showsMenuBarExtra }
@@ -580,10 +581,12 @@ final class RecordingController {
         let read = UUID()
         libraryRead = read
         let root = recordingsFolder
-        let (entries, free) = await Task.detached {
-            (RecordingLibrary.entries(in: root), Wording.freeSpace(for: root.path))
+        let (entries, cache, free) = await Task.detached { [libraryCache] in
+            var cache = libraryCache
+            return (cache.entries(in: root), cache, Wording.freeSpace(for: root.path))
         }.value
         guard libraryRead == read else { return }
+        libraryCache = cache
         let finished = entries.filter { $0.directory != session?.plan.directory }
         if finished != library { library = finished }
         if free != freeSpace { freeSpace = free }
