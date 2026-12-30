@@ -58,6 +58,16 @@ jobs:
         with:
           python-version: '3.13'
           cache: ''
+      - name: Cache SwiftPM dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .build/checkouts
+            .build/artifacts
+            ~/Library/Caches/org.swift.swiftpm
+          key: release-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: |
+            release-deps-${{ runner.os }}-${{ runner.arch }}-
       - name: Test
         run: |
           xcodebuild -version
