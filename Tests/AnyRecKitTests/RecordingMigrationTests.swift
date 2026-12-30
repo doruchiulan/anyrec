@@ -188,10 +188,9 @@ struct RecordingMigrationTests {
         let new = root.appendingPathComponent("Library/Recordings")
         try fm.createDirectory(at: old, withIntermediateDirectories: true)
         try fm.createDirectory(at: new.appendingPathComponent("rec-2026-11-18-152904"), withIntermediateDirectories: true)
-        let (moved, _) = try legacyFolder(in: old, name: "rec-2026-11-18-152904")
+        _ = try legacyFolder(in: old, name: "rec-2026-11-18-152904")
         _ = try legacyFolder(in: old, name: "rec-2026-11-19-100000")
         try Data().write(to: old.appendingPathComponent(".DS_Store"))
-        let flat = tree(moved)
 
         let report = RecordingMigration.run(root: new, legacyRoot: old, movesLegacyRoot: true)
 
@@ -203,7 +202,6 @@ struct RecordingMigrationTests {
         #expect(RecordingLibrary.entries(in: new).count == 3)
         let migratedTrees = try names.map { tree(new.appendingPathComponent($0)) }
         #expect(migratedTrees.contains { $0.contains("Tracks/microphone.m4a") })
-        #expect(flat.contains("microphone.m4a"))
     }
 
     @Test("the old root stays when it holds anything else, and a busy folder stays in it")

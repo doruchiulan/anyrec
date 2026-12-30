@@ -6,8 +6,9 @@ import Testing
 
 /// The real compression, through ffmpeg's x265 and AVFoundation, over a merged file made
 /// from a few seconds of generated picture and tone.
-@Suite("Compression", .enabled(if: Muxer.ffmpegPath().map(Compression.hasEncoder) == true))
+@Suite("Compression")
 struct CompressionTests {
+    private static let canEncode = Muxer.ffmpegPath().map(Compression.hasEncoder) == true
     private let mergedName = "Design review – Slack – 2026-11-03 10.08.mp4"
 
     private func ffmpeg(_ args: [String]) throws -> Bool {
@@ -23,7 +24,7 @@ struct CompressionTests {
 
     /// A folder after a verified merge: the named file holds the only picture (a mostly
     /// still frame at a generous bitrate, as a call is), `screen.mov` is gone.
-    private func merged(seconds: Int = 4, size: String = "320x240", info: RecordingInfo? = nil) throws -> (URL, URL) {
+    private func merged(seconds: Int = 4, size: String = "320x240") throws -> (URL, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("anyrec-compress-\(UUID())")
         let directory = root.appendingPathComponent("rec-2026-11-03-100842")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -34,12 +35,13 @@ struct CompressionTests {
             "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-shortest", file.path,
         ]))
-        try (info ?? RecordingInfo(title: "Design review", bundleID: "com.tinyspeck.slackmacgap", width: 320, height: 240,
-                                   fps: 30, mergedFile: mergedName)).write(to: directory)
+        try RecordingInfo(title: "Design review", bundleID: "com.tinyspeck.slackmacgap", width: 320, height: 240,
+                          fps: 30, mergedFile: mergedName).write(to: directory)
         return (root, directory)
     }
 
-    @Test("The merged video is replaced by a smaller HEVC copy with every frame, and marked done")
+    @Test("The merged video is replaced by a smaller HEVC copy with every frame, and marked done",
+          .enabled(if: canEncode))
     func compresses() async throws {
         let (root, directory) = try merged()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -64,8 +66,12 @@ struct CompressionTests {
 
     @Test("Only a merged video that is the only picture and not yet compressed is a candidate")
     func candidates() throws {
-        let (root, directory) = try merged(seconds: 1)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data([1]).write(to: directory.appendingPathComponent(mergedName))
+        try RecordingInfo(title: "Call", bundleID: nil, width: 320, height: 240, fps: 30,
+                          mergedFile: mergedName).write(to: directory)
         #expect(Compression.candidate(in: directory)?.lastPathComponent == mergedName)
 
         let screen = RecordingLayout(directory: directory).writeURL("screen.mov")
@@ -83,7 +89,7 @@ struct CompressionTests {
         #expect(Compression.candidate(in: directory) == nil, "audio only")
     }
 
-    @Test("Cancelled part-way, the folder is left exactly as it was")
+    @Test("Cancelled part-way, the folder is left exactly as it was", .enabled(if: canEncode))
     func cancelled() async throws {
         let (root, directory) = try merged(seconds: 20, size: "1280x720")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -92,7 +98,12 @@ struct CompressionTests {
         let ffmpeg = try #require(Muxer.ffmpegPath())
 
         let task = Task { try await Compression.compress(directory, using: ffmpeg) }
-        try await Task.sleep(for: .milliseconds(800))
+        defer { task.cancel() }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while Compression.leftovers(in: directory).isEmpty && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(!Compression.leftovers(in: directory).isEmpty)
         let started = ContinuousClock.now
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }

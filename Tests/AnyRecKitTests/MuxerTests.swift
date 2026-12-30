@@ -6,7 +6,9 @@ import Testing
 
 @Suite("Muxer")
 struct MuxerTests {
-    private func plan(with tracks: [String]) throws -> OutputPlan {
+    private let plan = OutputPlan(directory: URL(fileURLWithPath: "/tmp/anyrec-mux-\(UUID())"))
+
+    private func makePlan(with tracks: [String]) throws -> OutputPlan {
         let root = URL(filePath: NSTemporaryDirectory())
             .appendingPathComponent("anyrec-mux-\(UUID().uuidString)")
         let plan = try OutputPlan.create(in: root, named: "call")
@@ -27,10 +29,7 @@ struct MuxerTests {
     }
 
     @Test("mixes both audio tracks down against the copied video")
-    func bothTracks() throws {
-        let plan = try self.plan(with: [])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
-
+    func bothTracks() {
         let args = Muxer.arguments(for: job(plan, video: plan.screen, audio: [plan.systemAudio, plan.microphone]),
                                    writingTo: plan.directory.appendingPathComponent(".merge.mp4"))
 
@@ -44,8 +43,6 @@ struct MuxerTests {
 
     @Test("tags copied HEVC hvc1, which AVFoundation plays and hev1 is not")
     func hevc() throws {
-        let plan = try self.plan(with: [])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
         let hevc = MediaFacts.Video(codec: kCMVideoCodecType_HEVC, width: 2, height: 2, frames: 1, duration: 1, frameDuration: 1)
 
         let args = Muxer.arguments(for: job(plan, video: plan.screen, reference: hevc, audio: [plan.microphone]),
@@ -57,9 +54,6 @@ struct MuxerTests {
 
     @Test("holds the microphone under the call when it bleeds")
     func bleeding() throws {
-        let plan = try self.plan(with: [])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
-
         let args = Muxer.arguments(for: job(plan, video: plan.screen, audio: [plan.systemAudio, plan.microphone]),
                                    mix: MixPlan(balance: .duckedMicrophone), writingTo: plan.screen)
 
@@ -68,10 +62,7 @@ struct MuxerTests {
     }
 
     @Test("maps a lone audio track directly, without a mix filter")
-    func singleTrack() throws {
-        let plan = try self.plan(with: [])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
-
+    func singleTrack() {
         let args = Muxer.arguments(for: job(plan, video: plan.screen, audio: [plan.systemAudio]), writingTo: plan.screen)
 
         #expect(!args.contains("-filter_complex"))
@@ -80,8 +71,8 @@ struct MuxerTests {
 
     @Test("without a picture, makes an audio-only merge rather than refusing")
     func withoutVideo() async throws {
-        let plan = try self.plan(with: ["system-audio.m4a"])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
+        let plan = try makePlan(with: ["system-audio.m4a"])
+        defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
 
         let job = try await Muxer.job(for: plan)
         let args = Muxer.arguments(for: job, writingTo: job.output)
@@ -95,8 +86,8 @@ struct MuxerTests {
 
     @Test("names an audio-only merge from recording.json, as an .m4a")
     func namedAudioOnly() async throws {
-        let plan = try self.plan(with: ["system-audio.m4a", "microphone.m4a"])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
+        let plan = try makePlan(with: ["system-audio.m4a", "microphone.m4a"])
+        defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
         try RecordingInfo(title: "Weekly sync | Microsoft Teams", bundleID: "com.microsoft.teams2",
                           width: 2, height: 2, fps: 1, audioOnly: true).write(to: plan.directory)
 
@@ -108,8 +99,8 @@ struct MuxerTests {
 
     @Test("a stored name is kept by a later merge")
     func keepsStoredName() async throws {
-        let plan = try self.plan(with: ["system-audio.m4a", "Kept – Slack – 2026-01-02 03.04.m4a"])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
+        let plan = try makePlan(with: ["system-audio.m4a", "Kept – Slack – 2026-01-02 03.04.m4a"])
+        defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
         try RecordingInfo(title: "Renamed since", bundleID: nil, width: 2, height: 2, fps: 1, audioOnly: true,
                           mergedFile: "Kept – Slack – 2026-01-02 03.04.m4a").write(to: plan.directory)
 
@@ -120,8 +111,8 @@ struct MuxerTests {
 
     @Test("an unreadable screen.mov stops the merge before anything is written")
     func unreadableScreen() async throws {
-        let plan = try self.plan(with: ["screen.mov", "system-audio.m4a"])
-        defer { try? FileManager.default.removeItem(at: plan.directory) }
+        let plan = try makePlan(with: ["screen.mov", "system-audio.m4a"])
+        defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
 
         await #expect(throws: MuxError.self) { try await Muxer.job(for: plan) }
     }

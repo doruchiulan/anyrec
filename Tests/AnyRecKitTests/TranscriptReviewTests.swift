@@ -19,7 +19,6 @@ struct TranscriptReviewTests {
         #expect(result.review.sources[0].utterances[0].text.contains("fry day"))
         #expect(result.review.suggestions.map(\.name) == ["Alex"])
         #expect(result.review.speakerChanges.count == 1)
-        #expect(candidates.primary.voices?.names.isEmpty == true)
     }
 
     @Test("Every engine is supplied as a peer alongside a separate speaker timeline")

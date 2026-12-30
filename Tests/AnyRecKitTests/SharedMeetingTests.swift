@@ -19,7 +19,7 @@ struct SharedMeetingTests {
         let plan = OutputPlan(directory: f.source)
         try FileManager.default.createDirectory(at: plan.systemAudio.deletingLastPathComponent(), withIntermediateDirectories: true)
         try tone(plan.systemAudio, seconds: 6)
-        try tone(plan.microphone, seconds: 6)
+        try Data(contentsOf: plan.systemAudio).write(to: plan.microphone)
         try live?.write(to: plan.microphoneLive)
     }
 
@@ -147,10 +147,7 @@ struct SharedMeetingTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let transcript = Transcript(utterances: [.init(start: 0, end: 4, text: "Hi", speaker: .named("Alex"))], language: nil, engine: "shared")
-        let encoded = String(decoding: try JSONEncoder().encode(transcript), as: UTF8.self)
-        let start = try #require(json.range(of: #","transcript":"#))
-        try Data((json[..<start.lowerBound] + #","transcript":"# + encoded + "}").utf8).write(to: directory.appendingPathComponent("Meeting.json"))
+        try Data(json.utf8).write(to: directory.appendingPathComponent("Meeting.json"))
         let meeting = try SharedMeeting.read(directory)
         let entry = meeting.entry(in: directory)
         #expect(entry.duration == 4 && entry.shared?.tracks.isEmpty == true && entry.shared?.preview == nil)

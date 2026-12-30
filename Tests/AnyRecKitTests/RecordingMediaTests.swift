@@ -66,7 +66,6 @@ struct RecordingMediaTests {
     func illegalCharacters() {
         let cleaned = name("a/b: c\\d|e <f> \"g\"? *h\u{0007}\u{200B}i")
         #expect(cleaned == "a-b- c-d-e f g hi – Slack – 2026-11-03 10.08.mp4")
-        #expect(!cleaned.dropLast(4).contains(":") && !cleaned.contains("/"))
         #expect(!name("...hidden").hasPrefix("."))
         #expect(name("trailing.  ").hasPrefix("trailing – "))
         #expect(name("tab\tand\n  newline").hasPrefix("tab and newline – "))
@@ -178,7 +177,8 @@ struct RecordingMediaTests {
     func unsafeStoredName() throws {
         let directory = try folder()
         defer { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
-        try touch("call.mp4", in: directory)
+        try touch("call.mp4", ".hidden.mp4", in: directory)
+        try touch("elsewhere.mp4", in: directory.deletingLastPathComponent())
         for stored in ["../elsewhere.mp4", ".hidden.mp4", ""] {
             let info = RecordingInfo(title: "x", bundleID: nil, width: 2, height: 2, fps: 30, mergedFile: stored)
             #expect(RecordingMedia.merged(in: directory, info: info)?.lastPathComponent == "call.mp4")

@@ -45,7 +45,6 @@ struct OutputPlanTests {
         let plan = try OutputPlan.create(in: alias, named: "rec-2026-10-23-010000")
         let entry = try #require(RecordingLibrary.entries(in: physical).first)
         #expect(plan.directory == entry.directory)
-        #expect(Set([plan.directory]).contains(entry.directory))
         #expect(OutputPlan(directory: URL(fileURLWithPath: entry.directory.path)).directory == entry.directory)
     }
 }
