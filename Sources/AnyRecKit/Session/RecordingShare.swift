@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// What leaves the Mac when a recording is shared: the merged video (or audio) with the
@@ -154,7 +155,8 @@ public enum RecordingShare {
     }
 
     /// Sizes and modification times of what the copy is made from, and the captions'
-    /// text, so a rename in the transcript makes a new copy.
+    /// text, so a rename in the transcript makes a new copy. It is compared by later
+    /// launches, so a change to `arguments` or `metadata` has to change it too.
     static func signature(of files: [URL], captions: String) -> String {
         let parts = files.map { url -> String in
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
@@ -162,7 +164,8 @@ public enum RecordingShare {
             let date = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
             return "\(url.lastPathComponent)|\(size)|\(date)"
         }
-        return (parts + ["captions|\(captions.hashValue)"]).joined(separator: "\n")
+        let digest = SHA256.hash(data: Data(captions.utf8)).map { String(format: "%02x", $0) }.joined()
+        return (parts + ["captions|\(digest)"]).joined(separator: "\n")
     }
 }
 

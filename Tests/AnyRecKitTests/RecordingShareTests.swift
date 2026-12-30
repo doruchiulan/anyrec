@@ -84,6 +84,25 @@ struct RecordingShareTests {
         #expect(try FileManager.default.attributesOfItem(atPath: remade.path)[.modificationDate] as? Date != made)
     }
 
+    @Test("A copy made by an earlier launch is recognised: its signature is the same in every process")
+    func signatureAcrossLaunches() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("anyrec-share-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let media = folder.appendingPathComponent("Design review.mp4")
+        try Data("video".utf8).write(to: media)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_790_000_000.25)], ofItemAtPath: media.path)
+        let captions = "1\n00:00:00,200 --> 00:00:01,200\nȘtefan: Can we ship on Friday?\n"
+
+        /// The digest is `shasum -a 256` of the captions.
+        #expect(RecordingShare.signature(of: [media], captions: captions) == """
+            Design review.mp4|5|1790000000.25
+            captions|8bf266a93e89d03d2f42f5c60c92e556d9d4fe51ac6bb9227317673f562bb332
+            """)
+        let renamed = captions.replacingOccurrences(of: "Ștefan", with: "Maya")
+        #expect(RecordingShare.signature(of: [media], captions: renamed) != RecordingShare.signature(of: [media], captions: captions))
+    }
+
     @Test("With no transcript the merged file itself is shared")
     func noTranscript() async throws {
         let (root, directory) = try recording(transcript: false)
