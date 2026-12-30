@@ -7,20 +7,21 @@ import Testing
 struct ShellCancellationTests {
     @Test("Cancelling the task stops the child instead of waiting for it to finish")
     func cancelStopsChild() async throws {
-        let started = ContinuousClock.now
+        let deadline = ContinuousClock.now + .seconds(5)
         let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: marker) }
         let run = Task {
             try await Shell.cancellableRun("/bin/sh", ["-c", #": > "$1"; exec /bin/sleep 30"#, "test", marker.path])
         }
         defer { run.cancel() }
-        while !FileManager.default.fileExists(atPath: marker.path), ContinuousClock.now - started < .seconds(5) {
+        while !FileManager.default.fileExists(atPath: marker.path), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(FileManager.default.fileExists(atPath: marker.path))
+        let cancelled = ContinuousClock.now
         run.cancel()
         await #expect(throws: CancellationError.self) { try await run.value }
-        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(ContinuousClock.now - cancelled < .seconds(5))
     }
 
     @Test("A task cancelled before the child starts never lets it run")
