@@ -10,7 +10,8 @@ extension RecordingController {
     var microphoneChoice: MicrophoneChoice {
         get {
             if configuration.followsDefaultMicrophone { return .systemDefault }
-            return configuration.microphone.map(MicrophoneChoice.device) ?? .off
+            if let device = configuration.microphone { return .device(device) }
+            return Preferences.microphoneIsOff ? .off : .systemDefault
         }
         set {
             switch newValue {
@@ -30,5 +31,15 @@ extension RecordingController {
 extension Wording {
     static func systemDefaultMicrophone(_ current: AudioInputDevice?) -> String {
         current.map { "System default (\($0.name))" } ?? "System default"
+    }
+}
+
+extension RecordingConfiguration {
+    mutating func refreshMicrophone(from microphones: [AudioInputDevice]) {
+        microphone = Preferences.microphone(among: microphones)
+        followsDefaultMicrophone = false
+        if microphone == nil, !Preferences.microphoneIsOff {
+            pinDefaultMicrophone(from: microphones)
+        }
     }
 }

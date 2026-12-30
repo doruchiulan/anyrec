@@ -237,10 +237,7 @@ final class RecordingController {
     /// Closes the menu bar panel before macOS's picker comes up over the screen.
     @ObservationIgnored var willPresentPicker: (() -> Void)?
 
-    /// The panel picks a microphone through here rather than writing the configuration
-    /// directly. Only a choice is worth remembering: the two places that *resolve* a
-    /// device — launch, and reopening the panel — would otherwise persist a nil for one
-    /// that is merely unplugged today, and forget it for good.
+    /// Resolving a missing device must never save Off over the owner's choice.
     var microphone: AudioInputDevice? {
         get { configuration.microphone }
         set {
@@ -288,10 +285,7 @@ final class RecordingController {
         let inputs = await Task.detached { AudioDevices.inputs() }.value
 
         microphones = inputs
-        configuration.microphone = Preferences.microphone(among: inputs)
-        if !Preferences.microphoneIsOff {
-            configuration.pinDefaultMicrophone(from: inputs)
-        }
+        configuration.refreshMicrophone(from: inputs)
         readiness = await probe
         reloadPeople()
         await migrateRecordings()
@@ -688,17 +682,6 @@ final class RecordingController {
         reminder?.offer(callApp)
     }
 
-    /// Input devices come and go while the panel is shut — this app runs for days and
-    /// the AirPods go in halfway through one — so the list is asked for again every
-    /// time it is shown.
-    ///
-    /// The selection is re-read from that list rather than merely checked against it:
-    /// a device whose `isDefault` has moved is the same device, but it is not the same
-    /// *value*, and a menu matching on the whole value would draw itself empty. A
-    /// device that has gone falls out to nil, which is Off.
-    ///
-    /// `pinDefaultMicrophone` is re-run only for a microphone nobody picked: once someone
-    /// has used the menu, nil means Off, and re-pinning would quietly undo them.
     func refresh() async {
         guard phase == .idle || phase == .finished else { return }
         await reloadLibrary()
@@ -707,14 +690,7 @@ final class RecordingController {
         /// Before the Screen Recording gate: listing inputs needs no grant, so a denied
         /// screen must not hide the microphones too.
         microphones = await Task.detached { AudioDevices.inputs() }.value
-        if configuration.followsDefaultMicrophone {
-            /// Never picked: it is whatever the default is now, which the AirPods going in
-            /// since launch may have moved.
-            configuration.microphone = nil
-            configuration.pinDefaultMicrophone(from: microphones)
-        } else if let chosen = configuration.microphone {
-            configuration.microphone = microphones.first { $0.id == chosen.id }
-        }
+        configuration.refreshMicrophone(from: microphones)
 
         canSeeScreen = Permissions.screenRecordingGranted()
         /// Asked once a launch, after the screen is granted so a fresh install meets
@@ -847,7 +823,7 @@ final class RecordingController {
 
     /// Audio only with both audio tracks switched off in Settings would record nothing,
     /// so the command is dimmed rather than offered.
-    var audioOnlyRecordsAnything: Bool { configuration.systemAudio || configuration.microphone != nil }
+    var audioOnlyRecordsAnything: Bool { configuration.systemAudio || !Preferences.microphoneIsOff }
 
     var canStartAudioOnly: Bool { canStart && audioOnlyRecordsAnything }
 
@@ -876,6 +852,8 @@ final class RecordingController {
         note = nil
         clock = Wording.clock(0)
 
+        microphones = await Task.detached { AudioDevices.inputs() }.value
+        configuration.refreshMicrophone(from: microphones)
         if configuration.microphone != nil, await !Permissions.requestMicrophone() {
             configuration.microphone = nil
             note = "Microphone access was denied, so this was recorded without it."
