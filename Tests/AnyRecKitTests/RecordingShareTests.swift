@@ -73,11 +73,11 @@ struct RecordingShareTests {
         let (root, directory) = try recording()
         defer { try? FileManager.default.removeItem(at: root) }
         let first = try #require(try await RecordingShare.prepare(directory).files.first)
-        let made = try FileManager.default.attributesOfItem(atPath: first.path)[.modificationDate] as? Date
+        let made = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: made], ofItemAtPath: first.path)
         let again = try #require(try await RecordingShare.prepare(directory).files.first)
         #expect(try FileManager.default.attributesOfItem(atPath: again.path)[.modificationDate] as? Date == made)
 
-        try await Task.sleep(for: .milliseconds(1100))
         let renamed = [Utterance(start: 0.2, end: 1.2, text: "Can we ship on Friday?", speaker: .voice("A"))]
         _ = try TranscriptStore.publish(Transcript(utterances: renamed, language: "en", engine: "whisper"), voices: nil, in: directory)
         let remade = try #require(try await RecordingShare.prepare(directory).files.first)
