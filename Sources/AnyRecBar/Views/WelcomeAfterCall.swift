@@ -5,13 +5,16 @@ import SwiftUI
 /// writes the same preference its Settings pane does.
 struct WelcomeAfterCall: View {
     @Bindable var controller: RecordingController
+    let access: WelcomeAccess
     @Environment(\.openSettings) private var openSettings
     @AppStorage("settingsPane") private var settingsPane = SettingsWindow.Pane.general
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            WelcomeCard(symbol: "bell.badge", title: "When a call starts",
-                        detail: "AnyRec notices Slack and Teams call windows, not your calendar, and shows a reminder above the call.") {
+            WelcomeCard(
+                symbol: "bell.badge", title: "When a call starts",
+                detail: callStartDetail
+            ) {
                 Picker("When a call starts", selection: callStart) {
                     ForEach(CallStart.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
@@ -82,6 +85,16 @@ struct WelcomeAfterCall: View {
         Toggle(label, isOn: isOn)
             .labelsHidden().toggleStyle(.switch)
             .disabled(controller.activeSummaryProvider == nil)
+    }
+
+    private var callStartDetail: String {
+        if controller.recordsCallsAutomatically && !access.accessibility {
+            return "Automatic recording is off until you allow Accessibility in the Permissions step."
+        }
+        if controller.offerToRecord && !access.accessibility {
+            return "Allow Accessibility in the Permissions step to show reminders above Slack and Teams calls."
+        }
+        return "AnyRec looks for Slack and Teams call windows when a call starts."
     }
 
     private var callStart: Binding<CallStart> {

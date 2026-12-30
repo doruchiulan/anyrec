@@ -703,7 +703,8 @@ enum Wording {
     /// Under "Record Slack and Teams calls automatically".
     static var automaticRecordingFooter: String {
         let grace = Int(CallAutoRecording.endGrace)
-        return "When a Slack or Teams call starts and AnyRec finds its call window, it starts recording "
+        return "Automatic recording requires Accessibility in System Settings > Privacy & Security. "
+            + "When a Slack or Teams call starts and AnyRec finds its call window, it starts recording "
             + "that window straight away, with a notification to stop it, and stops \(grace) seconds after "
             + "the call ends. Calls in other apps, and calls whose window can't be found, still get the offer. "
             + "AnyRec doesn't tell the other people in the call that they are being recorded."

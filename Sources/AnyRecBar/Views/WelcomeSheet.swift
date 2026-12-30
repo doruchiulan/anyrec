@@ -68,7 +68,7 @@ struct WelcomeSheet: View {
         switch step {
         case .permissions: WelcomePermissions(controller: controller, access: access)
         case .transcription: WelcomeTranscription(controller: controller)
-        case .afterCall: WelcomeAfterCall(controller: controller)
+        case .afterCall: WelcomeAfterCall(controller: controller, access: access)
         }
     }
 

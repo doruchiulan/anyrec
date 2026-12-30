@@ -22,6 +22,13 @@ struct WelcomeTests {
         }
     }
 
+    @Test("Setup explains which call features need Accessibility")
+    func callPermission() {
+        let detail = WelcomeAccess.Item.accessibility.detail
+        #expect(detail.contains("automatic recording"))
+        #expect(detail.contains("reminders"))
+    }
+
     @Test("the call-start choice reads and writes Settings' two switches")
     func callStart() {
         let rows: [(offer: Bool, automatic: Bool, choice: CallStart)] = [
