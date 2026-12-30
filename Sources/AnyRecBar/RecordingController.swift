@@ -143,7 +143,10 @@ final class RecordingController {
         }
     }
     var summarizes = Preferences.summarize {
-        didSet { Preferences.summarize = summarizes }
+        didSet {
+            if summarizes, summaryProvider == nil { summaryProvider = activeSummaryProvider }
+            Preferences.summarize = summarizes
+        }
     }
     var summaryProvider = Preferences.summaryProvider {
         didSet { Preferences.summaryProvider = summaryProvider }
@@ -391,16 +394,15 @@ final class RecordingController {
             })
         }.value
         if found != providers { providers = found }
+        if summarizes, summaryProvider == nil { summaryProvider = activeSummaryProvider }
     }
 
     func canSummarize(with provider: SummaryProvider) -> Bool {
         providers[provider]?.available ?? false
     }
 
-    /// The provider that will be used: the one chosen if it can run, else the first that can.
     var activeSummaryProvider: SummaryProvider? {
-        if let chosen = summaryProvider, canSummarize(with: chosen) { return chosen }
-        return SummaryProvider.allCases.first(where: canSummarize)
+        SummaryProvider.resolve(chosen: summaryProvider, available: canSummarize)
     }
 
     /// Writes the summary for a recording that has a transcript. Safe to call twice: a

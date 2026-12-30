@@ -71,3 +71,10 @@ extension RecordingController {
             options: mode.options(from: transcriptionOptions), summary: summaryRequest, translation: translationRequest))
     }
 }
+
+extension SummaryProvider {
+    static func resolve(chosen: Self?, available: (Self) -> Bool) -> Self? {
+        if let chosen { return available(chosen) ? chosen : nil }
+        return allCases.first(where: available)
+    }
+}
