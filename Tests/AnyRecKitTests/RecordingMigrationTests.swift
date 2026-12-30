@@ -137,10 +137,13 @@ struct RecordingMigrationTests {
         try layout.prepare(RecordingLayout.Place.allCases.filter { $0 != .top })
         try fm.moveItem(at: folder.appendingPathComponent("waveform.json"), to: layout.url("waveform.json"))
         try Data("newer".utf8).write(to: layout.url("mix.json"))
+        try Data("Keep this transcript".utf8).write(to: folder.appendingPathComponent("Transcript.md"))
 
         let migrated = RecordingMigration.migrate(folder: folder)
 
         let after = RecordingLayout(directory: migrated)
+        #expect(try String(contentsOf: migrated.appendingPathComponent("Transcript.md"), encoding: .utf8) == "Keep this transcript")
+        #expect(try String(contentsOf: migrated.appendingPathComponent("Summary.md"), encoding: .utf8).contains("Said hello."))
         #expect(try String(contentsOf: after.url("mix.json"), encoding: .utf8) == "newer")
         #expect(fm.fileExists(atPath: migrated.appendingPathComponent("mix.json").path), "the older copy is kept where it was")
         #expect(fm.fileExists(atPath: after.url("waveform.json").path))
