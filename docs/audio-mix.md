@@ -110,8 +110,9 @@ How the microphone and system audio tracks are aligned, cleaned, levelled and me
   encodes what it has queued first (14 s on a 720p test). Quit and updates stop it, never
   wait for it; leftovers are deleted before the next try. `anyrec compress` runs it on one
   recording.
-- Loudness is measured with `ebur128=peak=true`, not `loudnorm`'s analysis pass: the same
-  integrated loudness and true peak in about a seventh of the time.
+- Loudness is measured with `ebur128`, not `loudnorm`'s analysis pass: the same integrated
+  loudness in a fraction of the time. True peak (`peak=true`) stays off. It oversamples the
+  track, which doubles the measuring time, and the gains never use it.
 - Balance by loudness, never by peak: speech peaks as high as continuous call
   audio and averages ~13 dB below it, so peak-matching leaves the mic buried. The quieter
   track is raised (at most 24 dB, through a limiter at −2 dBFS) and the louder is never

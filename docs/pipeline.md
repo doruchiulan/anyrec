@@ -42,7 +42,7 @@ flowchart TD
    The recorder is released before anything below starts.
 2. **Mix decision** (`MixPlan.decided(for:)`). Decodes both track envelopes (shared,
    and remembered for the rest of the pass), checks bleed, measures each track with
-   ffmpeg `ebur128=peak=true` (both at once, and only when the microphone does not
+   ffmpeg `ebur128` (both at once, and only when the microphone does not
    bleed), and writes `Cache/mix.json`, keyed to the tracks' and `microphone-live.json`'s
    size and modification time. A later run reads it instead.
 3. **Merge and transcript, side by side** (`RecordingJobs`).

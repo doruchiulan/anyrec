@@ -39,11 +39,29 @@ struct MixDecisionTests {
     func gains() throws {
         let plan = try recording()
         defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
-        let system = Loudness(integrated: -29.1, truePeak: -16.2), mic = Loudness(integrated: -42.5, truePeak: -17.6)
+        let system = Loudness(integrated: -29.1), mic = Loudness(integrated: -42.5)
         MixDecision(basis: .of(plan), bleeding: false, microphoneLoudness: mic, systemAudioLoudness: system)
             .write(in: plan.directory)
         #expect(MixPlan.decided(for: plan, using: "/usr/bin/false").balance
                 == .matched(LoudnessMatch.gains(systemAudio: system, microphone: mic)))
+    }
+
+    @Test("a mix.json that still holds true peaks is used as it is, not measured or written again")
+    func olderFileWithTruePeaks() throws {
+        let plan = try recording()
+        defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
+        let system = Loudness(integrated: -29.5), mic = Loudness(integrated: -42.5)
+        MixDecision(basis: .of(plan), bleeding: false, microphoneLoudness: mic, systemAudioLoudness: system)
+            .write(in: plan.directory)
+        let file = RecordingLayout(directory: plan.directory).readURL(MixDecision.fileName)
+        let older = try String(contentsOf: file, encoding: .utf8)
+            .replacingOccurrences(of: #""integrated":"#, with: #""truePeak":-16.25,"integrated":"#)
+        try #require(older.contains("truePeak"))
+        try older.write(to: file, atomically: true, encoding: .utf8)
+
+        #expect(MixPlan.decided(for: plan, using: "/usr/bin/false").balance
+                == .matched(TrackGains(systemAudio: 0, microphone: 13)))
+        #expect(try String(contentsOf: file, encoding: .utf8) == older)
     }
 
     @Test("a decision whose microphone was measured raw is measured again through the gate, its alignment kept")
@@ -52,8 +70,8 @@ struct MixDecisionTests {
         defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
         try MicrophoneLive(duration: 10, spans: [0..<5]).write(to: plan.microphoneLive)
         let offset = TrackOffset(seconds: 0.061, confidence: 0.7, windowsUsed: 4, windowsTried: 8)
-        let raw = MixDecision(basis: .of(plan), bleeding: false, microphoneLoudness: Loudness(integrated: -47.5, truePeak: -1.9),
-                              systemAudioLoudness: Loudness(integrated: -18.1, truePeak: -0.3), systemAudioOffset: offset)
+        let raw = MixDecision(basis: .of(plan), bleeding: false, microphoneLoudness: Loudness(integrated: -47.5),
+                              systemAudioLoudness: Loudness(integrated: -18.1), systemAudioOffset: offset)
         raw.write(in: plan.directory)
         #expect(raw.measuresMicrophoneAgain(live: MicrophoneLive.read(plan.microphoneLive)))
         #expect(!raw.measuresMicrophoneAgain(live: nil))
@@ -62,6 +80,24 @@ struct MixDecisionTests {
         let again = try #require(MixDecision.read(in: plan.directory))
         #expect(again.microphoneGated == true && again.systemAudioOffset == offset)
         #expect(!again.measuresMicrophoneAgain(live: MicrophoneLive.read(plan.microphoneLive)))
+    }
+
+    @Test("a call muted throughout is measured once: its silent microphone does not keep the decision from being stored",
+          .enabled(if: Muxer.ffmpegPath() != nil))
+    func mutedThroughout() throws {
+        let plan = try recording()
+        defer { try? FileManager.default.removeItem(at: plan.directory.deletingLastPathComponent()) }
+        let ffmpeg = try #require(Muxer.ffmpegPath())
+        for (track, pitch) in [(plan.systemAudio, 440), (plan.microphone, 660)] {
+            let made = try Shell.run(ffmpeg, ["-nostdin", "-y", "-f", "lavfi", "-i", "sine=f=\(pitch):r=48000:d=2", "-c:a", "aac", track.path])
+            try #require(made.succeeded)
+        }
+        try MicrophoneLive(duration: 2, spans: []).write(to: plan.microphoneLive)
+
+        let decided = MixPlan.decided(for: plan, using: ffmpeg)
+        let kept = try #require(MixDecision.read(in: plan.directory))
+        #expect(kept.microphoneLoudness?.isSilent == true && kept.systemAudioLoudness?.isSilent == false)
+        #expect(MixPlan.decided(for: plan, using: "/usr/bin/false") == decided)
     }
 
     @Test("the mix's loudness is worked out from the tracks: gated, ducked and gained as the mix is")
