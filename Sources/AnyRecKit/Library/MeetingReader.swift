@@ -78,8 +78,7 @@ struct MeetingSnapshot {
             let summaryFile = legacySummary(engine: engine)
             load(transcript: file?.lastPathComponent, voices: RecordingVoices.fileName, summary: summaryFile)
         }
-        observed = read(CallParticipants.self, file: CallParticipants.fileName)
-            .map { CallParticipants(observations: $0.observations.map { $0.cleaned() }) }
+        observed = read(CallParticipants.self, file: CallParticipants.fileName)?.cleaned()
     }
 
     /// A layered selection, rendered the way the app renders it: the source with its

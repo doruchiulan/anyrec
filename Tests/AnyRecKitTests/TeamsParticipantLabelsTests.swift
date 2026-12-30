@@ -131,12 +131,22 @@ struct ParticipantLabelShapesTests {
                   speaking: ["Maria Pop External unfamiliar, Has control of production tools"]),
             .init(at: 1, source: "com.tinyspeck.slackmacgap:1:2",
                   participants: ["Alex Ionescu", "Alex Ionescu's profile View Maria Pop", "Maria Pop"], speaking: ["Maria Pop"]),
+            .init(at: 2, source: "com.microsoft.teams2", participants: ["Sky, muted"], speaking: ["Sky, muted"]),
+            .init(at: 3, source: "com.tinyspeck.slackmacgap", participants: ["Sky, muted"], speaking: ["Sky, muted"]),
+            .init(at: 4, source: "com.tinyspeck.slackmacgap", participants: ["René"], speaking: ["René"]),
+            .init(at: 5, source: "com.tinyspeck.slackmacgap", participants: ["Rene\u{301}"], speaking: []),
         ])
         try old.write(in: directory)
         let read = try #require(CallParticipants.read(in: directory))
         #expect(read.observations[0].participants == ["Alex Ionescu", "Maria Pop"])
         #expect(read.observations[0].speaking == ["Maria Pop"])
         #expect(read.observations[1].participants == ["Alex Ionescu", "Maria Pop"])
+        #expect(read.observations[2].participants == ["Sky"])
+        #expect(read.observations[3].participants == ["Sky, muted"])
+        #expect(read.observations[3].speaking == ["Sky, muted"])
+        let last = try #require(read.observations.last)
+        #expect(last.participants.first?.utf8.elementsEqual("Rene\u{301}".utf8) == true)
+        #expect(last.speaking.isEmpty)
     }
 
     @Test("The roster says who was seen, how long each spoke alone, and how long the window could be read")

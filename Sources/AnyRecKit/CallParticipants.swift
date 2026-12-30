@@ -16,18 +16,35 @@ public struct CallParticipants: Codable, Equatable, Sendable {
             self.speaking = speaking
             self.me = me
         }
+    }
 
-        /// Names as the current parser reads them: a file written by an older one keeps
-        /// Teams' states ("…, Has control of production tools") and Slack's run-together
-        /// profiles, and the same person must not appear twice.
-        func cleaned() -> Observation {
-            let platform = ParticipantLabels.Platform(bundleID: String(source.prefix { $0 != ":" }))
-            let clean = { (names: [String]) in
-                Array(Set(names.flatMap { ParticipantLabels.stored($0, platform: platform) })).sorted()
+    private struct StoredNames {
+        var platform: ParticipantLabels.Platform?
+        var raw: [String] = []
+        var names: [String] = []
+
+        mutating func clean(_ values: [String], for platform: ParticipantLabels.Platform?) -> [String] {
+            guard !values.isEmpty else { return [] }
+            // Swift string equality would reuse a previous spelling across Unicode normalizations.
+            if self.platform == platform, raw.elementsEqual(values, by: { $0.utf8.elementsEqual($1.utf8) }) {
+                return names
             }
-            return Observation(at: at, source: source, participants: clean(participants), speaking: clean(speaking),
-                               me: me.flatMap { ParticipantLabels.stored($0, platform: platform).first })
+            self.platform = platform
+            raw = values
+            names = Array(Set(values.flatMap { ParticipantLabels.stored($0, platform: platform) })).sorted()
+            return names
         }
+    }
+
+    func cleaned() -> Self {
+        var participants = StoredNames(), speaking = StoredNames()
+        return Self(observations: observations.map { poll in
+            let platform = ParticipantLabels.Platform(bundleID: String(poll.source.prefix { $0 != ":" }))
+            return Observation(at: poll.at, source: poll.source,
+                               participants: participants.clean(poll.participants, for: platform),
+                               speaking: speaking.clean(poll.speaking, for: platform),
+                               me: poll.me.flatMap { ParticipantLabels.stored($0, platform: platform).first })
+        })
     }
 
     public static let fileName = "call-participants.json"
@@ -38,7 +55,7 @@ public struct CallParticipants: Codable, Equatable, Sendable {
         guard let data = try? Data(contentsOf: url),
               let result = try? JSONDecoder().decode(Self.self, from: data),
               result.observations.allSatisfy({ $0.at.isFinite && $0.at >= 0 }) else { return nil }
-        return CallParticipants(observations: result.observations.map { $0.cleaned() })
+        return result.cleaned()
     }
 
     public func write(in directory: URL) throws {
