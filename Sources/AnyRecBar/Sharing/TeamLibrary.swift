@@ -25,6 +25,8 @@ final class TeamLibrary {
     private(set) var marks: [URL: CloudMark] = [:]
     /// The listed meetings as the library lists its own recordings, newest first.
     private(set) var entries: [LibraryEntry] = []
+    /// What `entries` was made from. A republished meeting can leave its entry equal.
+    private(set) var meetings: [SharedLibraryItem] = []
     var error: String?
     private var timers: [Task<Void, Never>] = []
     private let progress = CloudProgress()
@@ -66,7 +68,8 @@ final class TeamLibrary {
         do {
             let next = try await store.snapshot()
             if snapshot != next {
-                if snapshot?.meetings != next.meetings {
+                if meetings != next.meetings {
+                    meetings = next.meetings
                     entries = next.meetings.map { $0.meeting.entry(in: $0.directory) }
                 }
                 snapshot = next

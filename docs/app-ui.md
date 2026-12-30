@@ -128,6 +128,12 @@
   changes once a line. What has to be found on disk (summary providers, free space) is
   read into `RecordingController` and held, like `readiness`, and `library` is only
   assigned when what is on disk changed.
+- `LibrarySearch` keeps the text of every transcript, made off the main thread. A
+  recording is read again when its `LibraryEntry` changes. A colleague's meeting is keyed
+  on its content, because one published again keeps its folder and can keep an equal
+  entry. Until a changed transcript's text is ready, search uses the previous one. A
+  superseded run never replaces newer texts, and the next run keeps what it had read.
+  The shared list is filtered once a redraw and passed down.
 - The library's list is laid out the way Notes lays out its own: large bold headings
   for Today, Yesterday, Previous 7 Days, Previous 30 Days, then months, then years;
   rows of a bold title, the date and time it started (with the progress message while it
