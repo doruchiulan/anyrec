@@ -17,6 +17,7 @@ final class OpenRecording {
     let playback: Playback
     private let controller: RecordingController
     private(set) var transcript: Transcript?
+    private(set) var review: TranscriptReviewMetadata?
     private(set) var voices: RecordingVoices?
     private(set) var observed: CallParticipants?
     private var observedRead = false
@@ -61,11 +62,14 @@ final class OpenRecording {
 
     func load(_ entry: LibraryEntry) {
         if entry.shared != nil {
+            review = nil
             if let meeting = controller.team.meeting(entry.directory) { load(shared: meeting, in: entry.directory) }
             return
         }
+        shared = nil
         let current = RecordingTranscript.read(in: entry.directory)
         transcript = current?.transcript
+        review = current.map(TranscriptReviewMetadata.init)
         voices = current?.voices
         let nextTranslation = current.flatMap(TranscriptTranslation.read)
         if translation?.language != nextTranslation?.language { showsOriginalTranscript = false }
@@ -201,8 +205,8 @@ private struct RecordingPage: View {
                     if entry.media != nil || !playback.available.isEmpty { playerCard }
                     if let shared = recording.shared {
                         SharedReviewDetails(directory: entry.directory, meeting: shared)
-                    } else {
-                        TranscriptReviewDetails(directory: entry.directory).id(entry.revision)
+                    } else if let review = recording.review {
+                        TranscriptReviewDetails(directory: entry.directory, review: review).id(entry.revision)
                     }
                     if transcript != nil && (!isShared || summary != nil || legacySummary != nil) { summaryCard.disabled(controller.processing.working.contains(entry.directory)) }
                     speakersSection.id(Self.speakersAnchor)

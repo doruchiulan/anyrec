@@ -1,37 +1,47 @@
 import AnyRecKit
 import SwiftUI
 
+struct TranscriptReviewMetadata {
+    let provider: SummaryProvider?
+    let failures: [String]
+
+    init(_ current: RecordingTranscript) {
+        provider = current.reviewProvider
+        failures = current.reviewFailures
+    }
+}
+
 /// How the selected transcript was reviewed, what could not be, and the way into every
 /// version an engine wrote for this recording.
 struct TranscriptReviewDetails: View {
     let directory: URL
-    @State private var current: RecordingTranscript?
-    @State private var sources: [TranscriptStore.SourceVersion] = []
+    let review: TranscriptReviewMetadata
+    @State private var sources: [TranscriptStore.SourceVersion]?
     @State private var showsSources = false
 
     var body: some View {
         Group {
-            if let current, current.reviewProvider != nil || sources.count > 1 || !current.reviewFailures.isEmpty {
+            if let sources, review.provider != nil || sources.count > 1 || !review.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(Wording.reviewTitle(current)).font(.callout.bold())
+                            Text(Wording.reviewTitle(provider: review.provider, failed: !review.failures.isEmpty))
+                                .font(.callout.bold())
                             Text(Wording.versions(sources)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Button("View Sources…") { showsSources = true }
                     }
-                    ForEach(current.reviewFailures, id: \.self) { Notice($0, level: .advisory) }
+                    ForEach(review.failures, id: \.self) { Notice($0, level: .advisory) }
                 }
                 .padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
                 .sheet(isPresented: $showsSources) { TranscriptSourcesView(
                     sources: sources.map { source in
                         .init(title: Wording.version(source)) { Transcript.read(source.url)?.plainText ?? "" }
-                    }, failures: current.reviewFailures) }
+                    }, failures: review.failures) }
             }
         }
         .task {
-            current = RecordingTranscript.read(in: directory)
             sources = TranscriptStore.sources(in: directory)
         }
     }

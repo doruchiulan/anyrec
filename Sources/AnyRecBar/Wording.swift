@@ -709,10 +709,6 @@ enum Wording {
             + "AnyRec doesn't tell the other people in the call that they are being recorded."
     }
 
-    static func reviewTitle(_ current: RecordingTranscript) -> String {
-        reviewTitle(provider: current.reviewProvider, failed: !current.reviewFailures.isEmpty)
-    }
-
     static func reviewTitle(provider: SummaryProvider?, failed: Bool) -> String {
         if let provider { return "Reviewed with \(provider.name)" }
         return failed ? "Original transcript kept" : "Transcript versions"
