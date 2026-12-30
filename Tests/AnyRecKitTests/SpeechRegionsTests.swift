@@ -36,6 +36,17 @@ struct SpeechRegionsTests {
         #expect(detect([(loud, 2), (quiet, 4), (loud, 2)]).count == 2)
     }
 
+    @Test("Parakeet keeps an isolated brief answer after a longer question")
+    func shortAnswer() {
+        let regions = detect([(loud, 2), (quiet, 2), (loud, 0.22), (quiet, 2)])
+        let words = [
+            Speech.Word(text: "Ready?", start: 0, end: 1.8),
+            Speech.Word(text: "Yes.", start: 4, end: 4.2),
+            Speech.Word(text: "Noise", start: 5.5, end: 5.6),
+        ]
+        #expect(ParakeetTranscriber.lines(from: words, in: regions).map(\.text) == ["Ready?", "Yes."])
+    }
+
     @Test("ignores a click too short to hold a word")
     func ignoresBlips() {
         #expect(detect([(quiet, 5), (loud, 0.1), (quiet, 5)]).isEmpty)

@@ -18,8 +18,8 @@ public enum SpeechRegions {
     static let gap: TimeInterval = 1.0
     /// Kept either side, because a word starts quieter than its middle.
     static let padding: TimeInterval = 0.3
-    /// Below this there is no room for a word.
-    static let minimum: TimeInterval = 0.4
+    /// Keep a brief reply while excluding clicks of up to five 20 ms frames.
+    static let minimum: TimeInterval = 0.12
 
     public static func detect(in envelope: AudioEnvelope) -> [Range<TimeInterval>] {
         guard envelope.peak > 0 else { return [] }
