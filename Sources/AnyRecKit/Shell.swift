@@ -74,7 +74,8 @@ public enum Shell {
     ) async throws -> Result {
         let child = Child()
         let result = try await withTaskCancellationHandler {
-            try run(executable, arguments, input: input, directory: directory, started: child.started)
+            try Task.checkCancellation()
+            return try run(executable, arguments, input: input, directory: directory, started: child.started)
         } onCancel: {
             child.stop()
         }

@@ -8,8 +8,16 @@ struct ShellCancellationTests {
     @Test("Cancelling the task stops the child instead of waiting for it to finish")
     func cancelStopsChild() async throws {
         let started = ContinuousClock.now
-        let run = Task { try await Shell.cancellableRun("/bin/sleep", ["30"]) }
-        try await Task.sleep(for: .milliseconds(300))
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: marker) }
+        let run = Task {
+            try await Shell.cancellableRun("/bin/sh", ["-c", #": > "$1"; exec /bin/sleep 30"#, "test", marker.path])
+        }
+        defer { run.cancel() }
+        while !FileManager.default.fileExists(atPath: marker.path), ContinuousClock.now - started < .seconds(5) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(FileManager.default.fileExists(atPath: marker.path))
         run.cancel()
         await #expect(throws: CancellationError.self) { try await run.value }
         #expect(ContinuousClock.now - started < .seconds(5))
@@ -17,15 +25,12 @@ struct ShellCancellationTests {
 
     @Test("A task cancelled before the child starts never lets it run")
     func cancelledBeforeStart() async throws {
-        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("anyrec-shell-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: marker) }
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let run = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await Shell.cancellableRun("/bin/sh", ["-c", "sleep 1; touch '\(marker.path)'"])
+            return try await Shell.cancellableRun(missing.path, [])
         }
         await #expect(throws: CancellationError.self) { try await run.value }
-        try await Task.sleep(for: .milliseconds(1_500))
-        #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
 }
 
