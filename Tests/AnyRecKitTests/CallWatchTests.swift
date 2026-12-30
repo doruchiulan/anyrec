@@ -5,7 +5,7 @@ import Testing
 @Suite("CallWatch")
 struct CallWatchTests {
     private func process(_ bundleID: String, input: Bool, output: Bool = true) -> AudioProcess {
-        AudioProcess(bundleID: bundleID, pid: 1, runningInput: input, runningOutput: output)
+        AudioProcess(bundleID: bundleID, runningInput: input, runningOutput: output)
     }
 
     @Test("a call app holding the microphone is a call, through a helper too")

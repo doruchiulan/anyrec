@@ -183,12 +183,9 @@ extension MicrophoneLive {
         /// button, if it has one on screen, does not say muted.
         private func scan() {
             var running: [String: [AudioProcess]] = [:]
-            for process in AudioProcesses.snapshot() {
-                guard
-                    let id = watched.keys.first(where: {
-                        process.bundleID == $0 || process.bundleID.hasPrefix($0 + ".")
-                    })
-                else { continue }
+            // Output only answers whether there has been a call at all, so it is read until there has.
+            for process in AudioProcesses.snapshot(of: watched.keys, inputOnly: sawCall) {
+                guard let id = watched.keys.first(where: process.belongs) else { continue }
                 running[id, default: []].append(process)
             }
 
