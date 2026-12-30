@@ -61,6 +61,64 @@ struct RecordingJobsTests {
         #expect(await worker.engines.count == 2)
     }
 
+    @Test("Switching to a local engine protects a call at stop, in the queue and on retry")
+    func revokedUpload() async throws {
+        let old = request("remote", engine: .openai)
+        let queued = request("waiting", engine: .openai)
+        let worker = HeldWorker(failingOnce: old.directory)
+        let jobs = RecordingJobs { request, progress in await worker.run(request, progress: progress) }
+        let controller = RecordingController(processing: jobs, completedSetup: true)
+        jobs.onCompletion = nil
+        let savedConfiguration = controller.configuration
+        let savedOptions = controller.transcriptionOptions
+        defer {
+            Preferences.save(savedConfiguration)
+            Preferences.transcriptionOptions = savedOptions
+        }
+        controller.transcriptionOptions.enabledEngines.insert(.openai)
+        controller.configuration.transcribe = .openai
+        controller.recordingSaved(try saved(old), configuration: configuration(old))
+        try await until { jobs.items[old.directory]?.stage == .transcribing }
+        controller.recordingSaved(try saved(queued), configuration: configuration(queued))
+        controller.engine = .whisper
+        await worker.release(old.directory)
+        await worker.release(queued.directory)
+        await jobs.waitUntilIdle()
+        jobs.retry(old.directory)
+        await jobs.waitUntilIdle()
+        let current = request("current", engine: .openai)
+        await worker.release(current.directory)
+        controller.recordingSaved(try saved(current), configuration: configuration(current))
+        await jobs.waitUntilIdle()
+        #expect(await worker.engines == [.openai, .whisper, .whisper, .whisper])
+        controller.transcribesOnStop = false
+        let off = request("off", engine: .openai)
+        await worker.release(off.directory)
+        controller.recordingSaved(try saved(off), configuration: configuration(off))
+        await jobs.waitUntilIdle()
+        #expect(await worker.engines == [.openai, .whisper, .whisper, .whisper, nil])
+    }
+
+    @Test("Revoking comparison or the OpenAI engine also protects manual retries")
+    func manualRetry() throws {
+        var settings = TranscriptionOptions()
+        settings.enabledEngines.insert(.openai)
+        settings.review = true
+        settings.compareEngines = true
+        settings.comparisonEngines = [.openai]
+        let folder = FileManager.default.temporaryDirectory
+        let local = RecordingJobs.Request(transcribing: folder, engine: .whisper, options: settings)
+        let remote = RecordingJobs.Request(transcribing: folder, engine: .openai, options: settings)
+        settings.compareEngines = false
+        let retry = try #require(local.respecting(engine: .whisper, options: settings))
+        #expect(retry.options?.engines(preferred: .whisper, available: [.openai, .whisper]) == [.whisper])
+        #expect(remote.respecting(engine: .whisper, options: settings)?.engine == .openai)
+        let imported = RecordingJobs.Request(transcribing: folder, engine: .openai, imported: true, options: settings)
+        #expect(imported.respecting(engine: .whisper, options: settings)?.engine == .whisper)
+        settings.enabledEngines.remove(.openai)
+        #expect(remote.respecting(engine: .whisper, options: settings)?.engine == .whisper)
+    }
+
     @Test("waiting for processing includes jobs queued behind the active one")
     func waitForAll() async throws {
         let first = request("one", engine: .whisper)
