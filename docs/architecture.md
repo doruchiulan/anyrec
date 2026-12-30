@@ -136,6 +136,7 @@ second one for "UI-common" code.
 | `Transcription/SpeakerIdentityReview.swift` | Picks between competing candidate names for a voice, as its own step after wording review. |
 | `Transcription/WhisperSetup.swift` | What is missing before whisper can run, and how to fetch it. |
 | `Transcription/AssetDownload.swift` | Downloading a model, with progress and a checksum. |
+| `Transcription/ResumableDownload.swift` | The transfer under it: continues a dropped download, with a few retries. |
 | `Transcription/OpenAIKey.swift` | Where the user's key is read from and written to. |
 | `Transcription/VoiceSeparation.swift` | The far end told apart on-device, whatever engine wrote the words: FluidAudio's segments and per-voice prints, lettered and laid over the lines. |
 | `Transcription/VoiceLibrary.swift` | The people anyrec has been told the names of: one record each with aliases, voiceprints (each with its `PrintOrigin`, where known), the owner flag and the last display name a call window showed, and the cosine match against them; `retract` and `removePrint` take a print back out. |
