@@ -65,9 +65,9 @@ struct FolderSignature: Equatable, Sendable {
         var items: [Item] = []
         errno = 0
         while let entry = readdir(stream) {
-            let item = try withUnsafePointer(to: &entry.pointee.d_name) {
+            let item: Item? = try withUnsafePointer(to: &entry.pointee.d_name) {
                 try $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) {
-                    strcmp($0, "..") == 0 ? nil : try item($0, in: dirfd(stream))
+                    strcmp($0, "..") == 0 ? nil : try Self.item($0, in: dirfd(stream))
                 }
             }
             if let item { items.append(item) }
