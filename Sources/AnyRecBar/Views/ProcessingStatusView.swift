@@ -3,11 +3,13 @@ import AnyRecKit
 
 struct ProcessingStatusView: View {
     @Bindable var controller: RecordingController
-    let directory: URL
+    let entry: LibraryEntry
     var compact = false
 
+    private var directory: URL { entry.directory }
+
     var body: some View {
-        if let message = controller.processingMessage(for: directory) {
+        if let message = controller.processingMessage(for: entry) {
             VStack(alignment: .leading, spacing: 8) {
                 if controller.working.contains(directory) {
                     HStack(spacing: 8) {
@@ -50,7 +52,7 @@ struct TranscriptPlaceholder: View {
             if entry.noSpeechDetected {
                 Text("No speech detected").font(.headline)
             } else {
-                ProcessingStatusView(controller: controller, directory: entry.directory)
+                ProcessingStatusView(controller: controller, entry: entry)
                 if !controller.working.contains(entry.directory) {
                     Text("No transcript yet").font(.headline)
                     if controller.canTranscribe(entry) {

@@ -197,7 +197,7 @@ private struct RecordingPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    ProcessingStatusView(controller: controller, directory: entry.directory)
+                    ProcessingStatusView(controller: controller, entry: entry)
                     if entry.media != nil || !playback.available.isEmpty { playerCard }
                     if let shared = recording.shared {
                         SharedReviewDetails(directory: entry.directory, meeting: shared)

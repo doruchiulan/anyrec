@@ -34,8 +34,8 @@ final class Compressor {
 
     func start() {
         guard loop == nil else { return }
-        /// Looking for work reads every recording's `recording.json`, so it happens every
-        /// 30 s; while ffmpeg runs, whether it may go on is checked every 2 s.
+        /// Looking for work reads the folder of every recording that may still need it, so it
+        /// happens every 30 s; while ffmpeg runs, whether it may go on is checked every 2 s.
         loop = Task { [weak self] in
             var idle = 0
             while !Task.isCancelled {
@@ -64,9 +64,9 @@ final class Compressor {
             if !allowed { work?.cancel() }
             return
         }
-        let candidates = controller.library.map(\.directory).filter {
-            !failed.contains($0) && Compression.candidate(in: $0) != nil
-        }
+        let candidates = controller.library.filter {
+            !failed.contains($0.directory) && Compression.candidate(for: $0) != nil
+        }.map(\.directory)
         waiting = candidates.count
         guard allowed, let next = candidates.first, let ffmpeg = Muxer.ffmpegPath() else { return }
         for leftover in Compression.leftovers(in: next) { try? FileManager.default.removeItem(at: leftover) }

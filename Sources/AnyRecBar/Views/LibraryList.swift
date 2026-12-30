@@ -20,7 +20,7 @@ struct LibraryList: View {
                     ForEach(group.entries) { entry in
                         LibraryRow(
                             entry: entry, working: controller.working.contains(entry.directory),
-                            progress: controller.processingMessage(for: entry.directory),
+                            progress: controller.processingMessage(for: entry),
                             mark: controller.team.mark(entry)
                         )
                         .tag(entry.directory)
