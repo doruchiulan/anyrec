@@ -79,9 +79,36 @@ struct AudioEnvelopeTests {
 
     @Test("squares and roots a whole frame, and drops the partial one at the end")
     func rms() {
-        let samples = Array(repeating: Int16(100), count: AudioEnvelope.frame + 40)
+        var samples = Array(repeating: Int16.min, count: 160)
+        samples += Array(repeating: [Int16(-7), 1], count: 80).flatMap { $0 }
+        samples += Array(repeating: Int16.max, count: 200)
+        let bytes = samples.map { $0.littleEndian }.withUnsafeBytes { Data($0) }
+        var pcm = AudioEnvelope.PCMFrames()
+        pcm.append(bytes.prefix(1))
+        pcm.append(bytes[1..<319])
+        pcm.append(bytes.dropFirst(319))
+        #expect(pcm.frames == [32768, 5, 32767])
+    }
 
-        #expect(AudioEnvelope.rms(of: samples) == [100])
+    @Test("a failed decoder cannot cache partial output before a retry")
+    func retryDecode() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let audio = directory.appendingPathComponent("input")
+        let decoder = directory.appendingPathComponent("decoder")
+        try Data(repeating: 0, count: 320).write(to: audio)
+        for status in [1, 0] {
+            let script = """
+                #!/bin/sh
+                dd if=/dev/zero bs=320 count=\(status + 1)
+                exit \(status)
+                """
+            try script.write(to: decoder, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: decoder.path)
+            let result = AudioEnvelope.of(audio, using: decoder.path)
+            #expect(result?.frames == (status == 0 ? [0.0] : nil))
+        }
     }
 
     @Test("goes quiet while the key is loud and for the release after it")
@@ -100,6 +127,8 @@ struct AudioEnvelopeTests {
         let track = AudioEnvelope(frames: [5, 5, 5, 5, 5])
 
         #expect(track.only(during: [0.02..<0.06]).frames == [0, 5, 5, 0, 0])
+        let spans = [0.08..<0.1, 0.02..<0.05, 0.01..<0.04, 0.06..<0.06]
+        #expect(track.only(during: spans).frames == [0, 5, 5, 0, 5])
         #expect(track.only(during: []).frames == [0, 0, 0, 0, 0])
     }
 
