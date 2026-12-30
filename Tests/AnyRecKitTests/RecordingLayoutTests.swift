@@ -52,6 +52,25 @@ struct RecordingLayoutTests {
         #expect(try String(contentsOf: layout.readURL("mix.json"), encoding: .utf8) == "y")
     }
 
+    @Test("library size counts flat fallbacks once and prefers nested files after a partial migration")
+    func mixedLayoutBytes() throws {
+        let root = try scratch()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = [
+            ("notes.txt", 1), ("Tracks/microphone-clean.m4a", 2),
+            ("Data/transcription.json", 4), ("Data/Transcripts/wording-old.md", 8),
+            ("Cache/mix.json", 16), ("waveform.json", 32),
+            (".transcription.json", 64), ("mix.json", 128), ("Other/ignored.txt", 256),
+        ]
+        for (path, size) in files {
+            let file = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 0, count: size).write(to: file)
+        }
+
+        #expect(RecordingLibrary.entry(at: root).bytes == 1 + 2 + 4 + 8 + 16 + 32)
+    }
+
     @Test("a file's recording folder is found from any subfolder")
     func containing() throws {
         let root = try scratch()

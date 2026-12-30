@@ -66,7 +66,7 @@ public enum RecordingLibrary {
     public static func entry(at directory: URL) -> LibraryEntry {
         let plan = OutputPlan(directory: directory)
         let directory = plan.directory
-        let bytes = RecordingLayout.Place.allCases.flatMap { plan.layout.files(in: $0) }.reduce(Int64(0)) {
+        let bytes = plan.layout.allFiles().reduce(Int64(0)) {
             $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
         let info = RecordingInfo.read(directory)
