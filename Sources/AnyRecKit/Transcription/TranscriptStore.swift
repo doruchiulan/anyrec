@@ -300,7 +300,7 @@ public enum TranscriptStore {
         }
         if !fm.fileExists(atPath: summary.path), activeSummary(in: layout.directory) != nil {
             try? renderSummary(in: layout.directory)
-            changed = true
+            changed = changed || fm.fileExists(atPath: summary.path)
         }
         return changed
     }

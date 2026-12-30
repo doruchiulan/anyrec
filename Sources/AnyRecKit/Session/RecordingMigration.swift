@@ -41,40 +41,57 @@ public enum RecordingMigration {
     /// file that cannot be moved: that file stays where it is and is read from there.
     @discardableResult
     public static func migrate(folder: URL) -> URL {
-        let layout = RecordingLayout(directory: folder)
-        let fm = FileManager.default
-        var isDirectory: ObjCBool = false
-        guard fm.fileExists(atPath: layout.directory.path, isDirectory: &isDirectory), isDirectory.boolValue
-        else { return folder }
+        migrateRecording(folder).directory
+    }
 
-        // 1. The files that belong in a subfolder.
+    private static func migrateRecording(_ folder: URL) -> (directory: URL, changed: Bool) {
+        let layout = RecordingLayout(directory: folder)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: layout.directory.path, isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { return (folder, false) }
+
+        let moved = moveFiles(in: layout)
+        let updated = updateInfo(in: layout.directory)
+        let rendered = TranscriptStore.renderMissing(in: layout.directory)
+        let final = rename(layout)
+        return (final, moved || updated || rendered || final != layout.directory)
+    }
+
+    private static func moveFiles(in layout: RecordingLayout) -> Bool {
+        let fm = FileManager.default
         let flat = (try? fm.contentsOfDirectory(at: layout.directory, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         let movable = flat.filter {
             (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
                 && RecordingLayout.place(of: $0.lastPathComponent) != .top
         }
-        if !movable.isEmpty {
-            try? layout.prepare(RecordingLayout.Place.allCases.filter { $0 != .top })
-        }
+        guard !movable.isEmpty else { return false }
+        let places = RecordingLayout.Place.allCases.filter { $0 != .top }
+        let missing = places.filter { !fm.fileExists(atPath: layout.folder($0).path) }
+        try? layout.prepare(places)
+        var changed = missing.contains { fm.fileExists(atPath: layout.folder($0).path) }
         for file in movable {
             let destination = layout.url(file.lastPathComponent)
             guard !fm.fileExists(atPath: destination.path) else { continue }
-            try? fm.moveItem(at: file, to: destination)
+            if (try? fm.moveItem(at: file, to: destination)) != nil { changed = true }
         }
+        return changed
+    }
 
-        // 2. recording.json learns its id and start from the old name.
+    private static func updateInfo(in directory: URL) -> Bool {
+        guard var info = RecordingInfo.read(directory) else { return false }
+        let name = directory.lastPathComponent
+        let needsID = info.id == nil && name.hasPrefix("rec-")
+        let start = info.startedAt == nil ? OutputPlan.date(fromFolderName: name) : nil
+        guard needsID || start != nil else { return false }
+        if needsID { info.id = name }
+        if let start { info.startedAt = start }
+        return (try? info.write(to: directory)) != nil
+    }
+
+    private static func rename(_ layout: RecordingLayout) -> URL {
+        let fm = FileManager.default
         let name = layout.directory.lastPathComponent
-        if var info = RecordingInfo.read(layout.directory) {
-            var edited = false
-            if info.id == nil, name.hasPrefix("rec-") { info.id = name; edited = true }
-            if info.startedAt == nil, let date = OutputPlan.date(fromFolderName: name) { info.startedAt = date; edited = true }
-            if edited { try? info.write(to: layout.directory) }
-        }
-
-        // 3. The renderings of what is current.
-        TranscriptStore.renderMissing(in: layout.directory)
-
-        // 4. The readable name, last: an interrupted run is finished by the next.
         var final = layout.directory
         if name.hasPrefix("rec-"), let info = RecordingInfo.read(layout.directory) {
             let started = info.startedAt ?? OutputPlan.date(fromFolderName: name) ?? RecordingLibrary.started(layout.directory)
@@ -99,19 +116,10 @@ public enum RecordingMigration {
         for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
         where RecordingLibrary.isRecording(folder) {
             if isBusy(folder) { report.skipped.append(folder); continue }
-            let before = snapshot(folder)
-            let after = migrate(folder: folder)
-            if RecordingLayout(directory: after).directory != RecordingLayout(directory: folder).directory
-                || snapshot(after) != before {
-                report.migrated.append(after)
-            }
+            let result = migrateRecording(folder)
+            if result.changed { report.migrated.append(result.directory) }
         }
         return report
-    }
-
-    /// Enough of a folder to tell whether a migration changed it.
-    private static func snapshot(_ folder: URL) -> [String] {
-        ((try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []).sorted()
     }
 
     // MARK: Moving the root
