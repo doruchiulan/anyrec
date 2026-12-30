@@ -284,19 +284,19 @@ public enum TranscriptStore {
         }
     }
 
-    /// Writes the three renderings that are missing, from whatever is selected (or, for a
-    /// folder older than selections, the newest transcript). Used by the migration.
     @discardableResult
     static func renderMissing(in directory: URL) -> Bool {
         let layout = RecordingLayout(directory: directory)
-        let top = [layout.directory.appendingPathComponent(RecordingLayout.transcriptMarkdown)]
+        let transcript = layout.directory.appendingPathComponent(RecordingLayout.transcriptMarkdown)
         let summary = layout.directory.appendingPathComponent(RecordingLayout.summaryMarkdown)
         let fm = FileManager.default
         var changed = false
-        if let current = RecordingTranscript.read(in: layout.directory),
-           !top.allSatisfy({ fm.fileExists(atPath: $0.path) }) {
+        // Another writer may publish the Markdown while the transcript loads.
+        if !fm.fileExists(atPath: transcript.path),
+           let current = RecordingTranscript.read(in: layout.directory),
+           !fm.fileExists(atPath: transcript.path) {
             var written: [URL] = []
-            changed = ((try? renderFiles(current.named, in: layout.directory, written: &written)) != nil) || changed
+            changed = (try? renderFiles(current.named, in: layout.directory, written: &written)) != nil
         }
         if !fm.fileExists(atPath: summary.path), activeSummary(in: layout.directory) != nil {
             try? renderSummary(in: layout.directory)
