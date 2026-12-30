@@ -19,7 +19,7 @@ struct LibraryView: View {
     /// Open until it is closed: the transcript is half of what a recording is for.
     @SceneStorage("showsInspector") private var showsInspector = true
     @State private var query = ""
-    @State private var searchable: [URL: String] = [:]
+    @State private var search = LibrarySearch()
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var compact = CompactColumns()
     @State private var window: NSWindow?
@@ -27,6 +27,9 @@ struct LibraryView: View {
     @State private var opened: OpenRecording?
 
     var body: some View {
+        /// Once a redraw: a search goes through every shared transcript.
+        let shared = filter.includesShared ? sharedResults : []
+        let shownEntry = shownEntry(among: shared)
         NavigationSplitView(columnVisibility: columnsShown) {
             LibrarySidebar(controller: controller, filter: $filter)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
@@ -37,7 +40,7 @@ struct LibraryView: View {
                 } else if filter == .shared {
                     SharedMeetingsList(controller: controller, entries: shared)
                 } else {
-                    LibraryList(controller: controller, entries: shown)
+                    LibraryList(controller: controller, entries: shown(with: shared))
                 }
             }
             .navigationTitle(filter.title)
@@ -71,7 +74,7 @@ struct LibraryView: View {
         /// On the split view, not the page: only there is the inspector a full-height column
         /// with its own section of the toolbar. Inside the detail it sat under one toolbar
         /// strip shared with the page, which no item can say ends at the page's edge.
-        .inspector(isPresented: inspectorPresented) {
+        .inspector(isPresented: inspectorPresented(beside: shownEntry)) {
             if let entry = shownEntry, let opened, opened.directory == entry.directory {
                 RecordingInspector(
                     controller: controller, entry: entry, recording: opened, showsInspector: inspectorShown)
@@ -135,7 +138,7 @@ struct LibraryView: View {
         }
         .onChange(of: controller.selection) { _, _ in
             if filter == .shared, controller.selectedEntry != nil { filter = .all }
-            if filter == .mine, shared.contains(where: { $0.directory == controller.selection }) { filter = .all }
+            if filter == .mine, sharedResults.contains(where: { $0.directory == controller.selection }) { filter = .all }
         }
         .onChange(of: controller.importedSelection) {
             filter = .all
@@ -143,7 +146,8 @@ struct LibraryView: View {
         }
         .background(LibraryWindowReader { found in if window !== found { window = found } })
         .task { await controller.reloadLibrary() }
-        .task(id: controller.library) { await index() }
+        .task(id: controller.library) { await search.read(controller.library) }
+        .task(id: controller.team.meetings) { await search.read(controller.team.meetings) }
     }
 
     /// Room for a column just shown, by hand or brought back here: nothing changes when the
@@ -183,7 +187,7 @@ struct LibraryView: View {
     }
 
     /// Shown only beside a recording: an empty selection has nothing to put in it.
-    private var inspectorPresented: Binding<Bool> {
+    private func inspectorPresented(beside shownEntry: LibraryEntry?) -> Binding<Bool> {
         Binding(get: { showsInspector && shownEntry != nil }, set: { shown in
             if shownEntry != nil { inspectorShown.wrappedValue = shown }
         })
@@ -191,46 +195,20 @@ struct LibraryView: View {
 
     /// The recording the detail shows, when it shows one: this Mac's own, or a colleague's
     /// from the sync location.
-    private var shownEntry: LibraryEntry? {
+    private func shownEntry(among shared: [LibraryEntry]) -> LibraryEntry? {
         if filter.includesShared, let shared = shared.first(where: { $0.directory == controller.selection }) { return shared }
         return filter == .shared ? nil : controller.selectedEntry
     }
 
     private var sidebarHidden: Bool { columns == .doubleColumn || columns == .detailOnly }
 
-    private var shared: [LibraryEntry] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return controller.team.entries }
-        return controller.team.entries.filter { entry in
-            Wording.title(of: entry).localizedCaseInsensitiveContains(needle)
-                || controller.team.meeting(entry.directory)?.transcript?.plainText.localizedCaseInsensitiveContains(needle) == true
-        }
-    }
+    private var sharedResults: [LibraryEntry] { search.results(for: query, in: controller.team.entries) }
 
     /// This Mac's recordings, with colleagues' meetings among them by date where the filter
     /// lists them.
-    private var shown: [LibraryEntry] {
-        let filtered = controller.library.filter(filter.includes)
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        let own = needle.isEmpty ? filtered : filtered.filter {
-            Wording.title(of: $0).localizedCaseInsensitiveContains(needle)
-                || (searchable[$0.directory]?.localizedCaseInsensitiveContains(needle) ?? false)
-        }
-        let linked = filter.includesShared ? shared : []
-        return linked.isEmpty ? own : (own + linked).sorted { $0.started > $1.started }
-    }
-
-    /// Transcript text for search, read once per library change off the main thread.
-    private func index() async {
-        let entries = controller.library
-        let texts = await Task.detached {
-            entries.reduce(into: [URL: String]()) { texts, entry in
-                if entry.transcript != nil, let current = RecordingTranscript.read(in: entry.directory) {
-                    texts[entry.directory] = current.named.plainText
-                }
-            }
-        }.value
-        searchable = texts
+    private func shown(with shared: [LibraryEntry]) -> [LibraryEntry] {
+        let own = search.results(for: query, in: controller.library.filter(filter.includes))
+        return shared.isEmpty ? own : (own + shared).sorted { $0.started > $1.started }
     }
 }
 

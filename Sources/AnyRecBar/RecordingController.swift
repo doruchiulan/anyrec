@@ -574,8 +574,8 @@ final class RecordingController {
     private(set) var freeSpace: Int64 = 0
 
     /// Read off the disk on every panel open, so it is only assigned when something on
-    /// disk changed: every assignment redraws the library window, and its search index
-    /// is rebuilt from the transcripts each time `library` changes.
+    /// disk changed: every assignment redraws the library window, and its search
+    /// reads the transcripts of the recordings that changed.
     func reloadLibrary() async {
         let read = UUID()
         libraryRead = read
