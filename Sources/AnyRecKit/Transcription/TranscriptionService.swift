@@ -109,17 +109,24 @@ public enum TranscriptionService {
     static func recognize(_ job: Job, source: Source, progress: @Sendable (String) -> Void) async throws -> Transcript {
         let language = try language(for: job, of: source.url, progress: progress)
         let transcriber = try await transcriber(for: job, language: language ?? "en")
-        progress("Transcribing with \(transcriber.name)…")
-        let spoken = try await transcriber.speech(of: source.url, in: source.regions, language: language)
+        let spoken: Speech
+        if let whisper = transcriber as? WhisperTranscriber, language == nil {
+            progress("Detecting the language…")
+            spoken = try await whisper.speechDetectingLanguage(of: source.url) { detected in
+                let selected = selectLanguage(detected, progress: progress)
+                progress("Transcribing with \(whisper.name)…")
+                return selected
+            }
+        } else {
+            progress("Transcribing with \(transcriber.name)…")
+            spoken = try await transcriber.speech(of: source.url, in: source.regions, language: language)
+        }
         return Transcript(utterances: attribute(lines(of: spoken, in: source), in: source,
                           preservingSpeakers: transcriber.name == "openai" && job.diarize),
                           language: language ?? spoken.language, engine: transcriber.name, notes: source.mix?.notes ?? [])
     }
 
-    /// One mixed file is what gets transcribed. Two tracks handed to an engine
-    /// separately come back as two timelines, and an engine's timestamps are only
-    /// honest about the audio it was given — merging them shuffles the conversation,
-    /// which is the whole reason attribution moved out of the file names.
+    // Separate timelines would shuffle overlapping voices and turn quiet stretches into invented speech.
     private static func prepare(
         _ job: Job, in scratch: URL, using ffmpeg: String, progress: @Sendable (String) -> Void
     ) throws -> Source {
@@ -233,8 +240,6 @@ public enum TranscriptionService {
         return [markdown, subtitles, data]
     }
 
-    /// Nil means nobody has decided yet — the remote engines detect as they go, and
-    /// running whisper locally first would defeat the point of not having it installed.
     private static func language(
         for job: Job, of mix: URL, progress: @Sendable (String) -> Void
     ) throws -> String? {
@@ -243,9 +248,13 @@ public enum TranscriptionService {
         if job.engine == .auto, job.enabledEngines?.contains(.parakeet) != false, ParakeetSetup.isReady { return nil }
         guard job.enabledEngines?.contains(.whisper) != false,
               let whisper = try? WhisperTranscriber(model: job.model) else { return "en" }
-
+        guard job.engine == .apple else { return nil }
         progress("Detecting the language…")
-        if let detected = try whisper.detectLanguage(of: mix) { return detected }
+        return try selectLanguage(whisper.detectLanguage(of: mix), progress: progress)
+    }
+
+    private static func selectLanguage(_ detected: String?, progress: @Sendable (String) -> Void) -> String {
+        if let detected { return detected }
         progress("  Could not tell — assuming English. Pass --language to override.")
         return "en"
     }
@@ -261,11 +270,7 @@ public enum TranscriptionService {
         case .openai:
             return try OpenAITranscriber(model: job.diarize ? .diarize : .whisper)
         case .auto:
-            /// Deliberately local-only: `auto` must never start uploading a call
-            /// because a model happened to be missing.
-            /// `TranscriptionOptions.localOrder`: Parakeet, Whisper, Apple. Whisper missing
-            /// its model falls through to Apple; when nothing else can run, the last enabled
-            /// engine's own error says what is missing.
+            // Missing local models never authorize an upload.
             let enabled = { (engine: TranscriptionEngine) in job.enabledEngines?.contains(engine) != false }
             if enabled(.parakeet), let parakeet = try? ParakeetTranscriber() { return parakeet }
             if enabled(.whisper), let whisper = try? WhisperTranscriber(model: job.model) { return whisper }

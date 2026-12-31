@@ -178,7 +178,13 @@ stays selected. A cancelled translation keeps no partial translation.
   nobody was speaking is dropped. Its words come with times and no lines; a line ends
   at a sentence end after a moment, at a pause of most of a second, or at twenty
   seconds, so attribution is never averaging two speakers. Whisper stays for its 99
-  languages, and nothing about it is installed either: whisper.cpp is linked in as the
+  languages. When Whisper needs to detect the language, it uses the first 30 seconds
+  of the decoded samples and reuses the loaded model for transcription. A supplied
+  language skips detection. Apple still needs a language before it can choose a
+  locale, so its detector reads only the opening. The optional integration test
+  `ANYREC_TEST_WHISPER=1 swift test --filter WhisperTranscriberTests` uses an
+  installed model and generated silence.
+  The app links whisper.cpp as the
   xcframework its CI publishes on its nightly `b####` builds (the tagged releases carry
   none), pinned by build number and checksum in `Package.swift`, and only its model is
   downloaded. The framework is dynamic, so every binary that links the Kit ships with
