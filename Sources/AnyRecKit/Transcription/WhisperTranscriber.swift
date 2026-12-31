@@ -50,8 +50,12 @@ public struct WhisperTranscriber: Transcriber {
         let samples = try AudioSamples.read(url, seconds: 30)
         let context = try Self.context(for: model)
         defer { whisper_free(context) }
-        let threads = Self.threads
-        let fed = samples.withUnsafeBufferPointer {
+        return Self.detectLanguage(in: samples, using: context)
+    }
+
+    private static func detectLanguage(in samples: [Float], using context: OpaquePointer) -> String? {
+        let opening = samples.prefix(Int(AudioSamples.rate) * 30)
+        let fed = opening.withUnsafeBufferPointer {
             whisper_pcm_to_mel(context, $0.baseAddress, Int32($0.count), threads)
         }
         guard fed == 0 else { return nil }
@@ -67,7 +71,24 @@ public struct WhisperTranscriber: Transcriber {
         let samples = try AudioSamples.read(url)
         let context = try Self.context(for: model)
         defer { whisper_free(context) }
+        return try await transcribe(samples, using: context, language: language)
+    }
 
+    func speechDetectingLanguage(
+        of url: URL, select: (String?) -> String
+    ) async throws -> Speech {
+        try Task.checkCancellation()
+        let samples = try AudioSamples.read(url)
+        try Task.checkCancellation()
+        let context = try Self.context(for: model)
+        defer { whisper_free(context) }
+        let language = select(Self.detectLanguage(in: samples, using: context))
+        try Task.checkCancellation()
+        let speech = try await transcribe(samples, using: context, language: language)
+        return Speech(utterances: speech.utterances, language: language)
+    }
+
+    private func transcribe(_ samples: [Float], using context: OpaquePointer, language: String?) async throws -> Speech {
         var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
         params.n_threads = Self.threads
         params.print_progress = false
