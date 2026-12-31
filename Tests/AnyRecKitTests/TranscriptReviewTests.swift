@@ -109,6 +109,25 @@ struct TranscriptReviewTests {
         #expect(peak > 1 && peak <= TranscriptReviewer.concurrency)
     }
 
+    @Test("only authentication failures stop later requests", arguments: [401, 429])
+    func rejectedRequest(status: Int) async throws {
+        let lines = (0..<300).map { Utterance(start: Double($0), end: Double($0 + 1), text: "Example", speaker: .me) }
+        let transcript = Transcript(utterances: lines, language: "en", engine: "whisper")
+        let candidates = TranscriptionCandidates(
+            primary: .init(transcript: transcript, voices: nil), transcripts: [transcript], failures: [])
+        let requests = Gauge()
+        let complete: TranscriptReviewer.Completion = { _, _, _ in
+            await requests.enter()
+            return try LLMClient.openAIReply(Data(), status: status)
+        }
+        await #expect(throws: TranscriptionError.self) {
+            try await TranscriptReviewer.review(candidates, using: .openai, progress: { _ in }, complete: complete)
+        }
+        let count = await requests.attempts
+        let expected = status == 401 ? 1...TranscriptReviewer.concurrency : 10...10
+        #expect(expected.contains(count))
+    }
+
     @Test("speaker suggestions require a real speaker and a verbatim source quote")
     func inventedNames() async throws {
         let output = reply.replacingOccurrences(of: "I'm Alex", with: "I'm Taylor")
@@ -269,6 +288,11 @@ struct TranscriptReviewTests {
 private actor Gauge {
     private var current = 0
     private(set) var peak = 0
-    func enter() { current += 1; peak = max(peak, current) }
+    private(set) var attempts = 0
+    func enter() {
+        attempts += 1
+        current += 1
+        peak = max(peak, current)
+    }
     func leave() { current -= 1 }
 }

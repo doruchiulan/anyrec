@@ -1,6 +1,15 @@
 import Foundation
 
 enum LLMClient {
+    struct Unavailable: LocalizedError, CustomStringConvertible {
+        let description: String
+        var errorDescription: String? { description }
+
+        init(_ provider: SummaryProvider, _ reason: String) {
+            description = TranscriptionError.engineFailed(engine: provider.rawValue, log: reason).description
+        }
+    }
+
     static func complete(instructions: String, text: String, using provider: SummaryProvider) async throws -> String {
         try Task.checkCancellation()
         switch provider {
@@ -18,8 +27,7 @@ enum LLMClient {
     // Project instructions must not become context for a recording.
     private static func run(_ provider: SummaryProvider, _ arguments: [String], input: String) async throws -> String {
         guard let path = provider.path else {
-            throw TranscriptionError.engineFailed(
-                engine: provider.rawValue, log: "\(provider.name) is not installed.")
+            throw Unavailable(provider, "\(provider.name) is not installed.")
         }
         return try await inScratch { scratch in
             let result = try await Shell.cancellableRun(path, arguments, input: input, directory: scratch)
@@ -34,7 +42,7 @@ enum LLMClient {
     // Codex's final answer excludes its progress output.
     private static func runCodex(_ prompt: String) async throws -> String {
         guard let path = SummaryProvider.codex.path else {
-            throw TranscriptionError.engineFailed(engine: "codex", log: "Codex is not installed.")
+            throw Unavailable(.codex, "Codex is not installed.")
         }
         return try await inScratch { scratch in
             let answer = scratch.appendingPathComponent("answer.txt")
@@ -52,7 +60,7 @@ enum LLMClient {
 
     private static func askOpenAI(_ instructions: String, _ text: String) async throws -> String {
         guard let key = OpenAIKey.current() else {
-            throw TranscriptionError.engineFailed(engine: "openai", log: "There is no OpenAI key.")
+            throw Unavailable(.openai, "There is no OpenAI key.")
         }
         var request = URLRequest(url: URL(string: "https://api.openai.com/v1/chat/completions")!)
         request.httpMethod = "POST"
@@ -67,7 +75,12 @@ enum LLMClient {
             ],
         ])
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        return try openAIReply(data, status: (response as? HTTPURLResponse)?.statusCode)
+    }
+
+    static func openAIReply(_ data: Data, status: Int?) throws -> String {
+        if status == 401 { throw Unavailable(.openai, "OpenAI rejected the API key.") }
+        guard status == 200 else {
             // Never include request headers in failures.
             throw TranscriptionError.engineFailed(
                 engine: "openai", log: String(String(decoding: data, as: UTF8.self).suffix(1_000)))
