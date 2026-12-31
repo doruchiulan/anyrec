@@ -87,8 +87,12 @@ public enum Compression {
     /// Compresses `directory`'s merged video. Throws `CancellationError` when the task is
     /// cancelled, which stops ffmpeg at once; nothing is changed until the end.
     public static func compress(_ directory: URL, using ffmpeg: String) async throws -> Outcome {
+        try Task.checkCancellation()
         guard let merged = candidate(in: directory) else { throw CancellationError() }
-        guard hasEncoder(ffmpeg) else { throw Failure.noEncoder }
+        try Task.checkCancellation()
+        let available = hasEncoder(ffmpeg)
+        try Task.checkCancellation()
+        guard available else { throw Failure.noEncoder }
         let original = try await MediaFacts.read(merged)
         guard original.video.count == 1, let reference = original.video.first else {
             throw Failure.unverified("the merged file has \(original.video.count) video streams")
@@ -99,6 +103,7 @@ public enum Compression {
         try await run(ffmpeg, arguments(input: merged, output: temporary))
         try Task.checkCancellation()
         let result = try await MediaFacts.read(temporary)
+        try Task.checkCancellation()
         if let problem = problem(with: result, original: original, reference: reference) {
             throw Failure.unverified(problem)
         }
@@ -181,21 +186,27 @@ public enum Compression {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                do { try process.run() } catch {
+                do {
+                    try process.run()
+                    // Cancellation can arrive before Process has published its PID.
+                    if Task.isCancelled { stop(process) }
+                } catch {
                     process.terminationHandler = nil
                     continuation.resume(throwing: error)
                 }
             }
         } onCancel: {
-            /// SIGTERM makes ffmpeg finish encoding what it has queued — fourteen seconds on
-            /// a 720p test — and the file is discarded anyway. (`terminate` on a process that
-            /// never started would also raise.)
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            stop(process)
         }
         try Task.checkCancellation()
         guard status == 0 else {
             let tail = (try? String(contentsOf: log, encoding: .utf8)).map { String($0.suffix(1_000)) } ?? ""
             throw Failure.failed(status: status, log: tail)
         }
+    }
+
+    private static func stop(_ process: Process) {
+        // SIGTERM drains the encoder queue even though the partial file will be discarded.
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
 }

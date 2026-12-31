@@ -101,7 +101,10 @@ How the microphone and system audio tracks are aligned, cleaned, levelled and me
   discipline as the merge: a hidden `.compress-*` file, checked (one HEVC video stream at
   the same size with the same frame count, audio lengths unchanged), swapped in under the
   same name, then marked; kept only when under 80% of the original, else just marked. A
-  later merge copies the compressed video like any other. `Compressor` (the app) runs one
+  later merge copies the compressed video like any other.
+  A compression cancelled before it starts skips the encoder probe.
+  If cancellation races with launch, the worker checks again as soon as ffmpeg
+  has a process ID and stops it before waiting for the encode. `Compressor` (the app) runs one
   at a time, newest first, only while nothing is being recorded, started or saved, no
   merge, transcript or summary runs, the Mac is on power and Settings › Recording allows
   it; ffmpeg runs at utility priority on a third of the cores (background priority was

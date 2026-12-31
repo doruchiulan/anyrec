@@ -126,3 +126,24 @@ struct CompressionTests {
         #expect(try JSONDecoder().decode(RecordingInfo.self, from: Data(json.utf8)).compressed == false)
     }
 }
+
+@Test("a cancelled compression skips the encoder probe")
+func compressionCancelledBeforeStart() async throws {
+    let mergedName = "example.mp4"
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let info = RecordingInfo(title: "Example", bundleID: nil, width: 10, height: 10, fps: 1, mergedFile: mergedName)
+    try info.write(to: directory)
+    try Data().write(to: directory.appendingPathComponent(mergedName))
+    let probe = directory.appendingPathComponent("probe")
+    try "#!/bin/sh\ntouch \"$0.ran\"\n".write(to: probe, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: probe.path)
+    let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try await Compression.compress(directory, using: probe.path)
+    }
+
+    await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(!FileManager.default.fileExists(atPath: probe.path + ".ran"))
+    #expect(RecordingInfo.read(directory)?.compressed == false)
+}
