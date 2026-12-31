@@ -31,6 +31,12 @@ one grown past four times its length is ignored. A section whose reply cannot be
 at all, or whose call failed, keeps its lines as transcribed and is recorded by line
 range. The review counts if any section was used, and says how many were kept.
 
+If a provider executable or the OpenAI key is missing, or OpenAI returns HTTP 401,
+the review stops sending new requests. Sections already in flight can finish.
+Unsent sections keep their original wording and record the reason. A new review
+checks the provider again. A rate limit or an unreadable reply affects only its
+own section.
+
 Conflicting speaker names are resolved by a separate LLM pass using call indicators,
 saved voice matches and transcript context. It runs after the wording pass whether or
 not any wording section succeeded, and a failure of either leaves the other's result

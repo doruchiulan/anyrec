@@ -113,6 +113,23 @@ public enum TranscriptReviewer {
         }
     }
 
+    private actor ReviewRequests {
+        private var unavailable: LLMClient.Unavailable?
+
+        func send(_ instructions: String, _ input: String, _ provider: SummaryProvider, using request: Completion)
+            async throws -> String
+        {
+            try Task.checkCancellation()
+            if let unavailable { throw unavailable }
+            do {
+                return try await request(instructions, input, provider)
+            } catch let error as LLMClient.Unavailable {
+                unavailable = error
+                throw error
+            }
+        }
+    }
+
     private struct BatchResult: Sendable {
         let index: Int
         let range: Range<Int>
@@ -122,8 +139,10 @@ public enum TranscriptReviewer {
 
     static func review(
         _ candidates: TranscriptionCandidates, using provider: SummaryProvider, sheet: CallSheet? = nil,
-        progress: @escaping @Sendable (String) -> Void, complete: @escaping Completion
+        progress: @escaping @Sendable (String) -> Void, complete request: @escaping Completion
     ) async throws -> Reviewed {
+        let requests = ReviewRequests()
+        let complete: Completion = { try await requests.send($0, $1, $2, using: request) }
         let original = candidates.primary.transcript
         let batches = ReviewPrompt.batches(for: original)
         progress("Reviewing transcript with \(provider.name) — 0 of \(batches.count)…")
@@ -158,6 +177,13 @@ public enum TranscriptReviewer {
         }
         try Task.checkCancellation()
 
+        return try apply(results, to: candidates, using: provider)
+    }
+
+    private static func apply(
+        _ results: [BatchResult], to candidates: TranscriptionCandidates, using provider: SummaryProvider
+    ) throws -> Reviewed {
+        let original = candidates.primary.transcript
         var lines = original.utterances
         var suggestions: [SpeakerSuggestion] = []
         var changes: [SpeakerCorrection] = []
@@ -172,19 +198,19 @@ public enum TranscriptReviewer {
             suggestions += reply.suggestions
             changes += reply.speakerChanges.compactMap { $0.validated(in: original, range: result.range) }
         }
-        guard failed.count < batches.count else {
+        guard failed.count < results.count else {
             let reason = failed.first?.reason ?? "No section could be reviewed."
             throw TranscriptionError.engineFailed(engine: "review", log: "No section of the review could be used. \(reason)")
         }
         let note = failed.isEmpty
             ? "Reviewed with \(provider.name); original transcripts retained."
-            : "Reviewed with \(provider.name); \(failed.count) of \(batches.count) sections kept as transcribed. Original transcripts retained."
+            : "Reviewed with \(provider.name); \(failed.count) of \(results.count) sections kept as transcribed. Original transcripts retained."
         let transcript = Transcript(utterances: lines, language: original.language, engine: "reviewed",
                                     notes: original.notes + [note])
         return Reviewed(transcript: transcript, review: TranscriptReview(provider: provider,
             sources: [original] + candidates.transcripts.filter { $0.engine != original.engine },
             suggestions: suggestions, failures: candidates.failures + failed.map(Self.describe),
-            speakerChanges: uniqueChanges(changes), batchFailures: failed, batchCount: batches.count))
+            speakerChanges: uniqueChanges(changes), batchFailures: failed, batchCount: results.count))
     }
 
     /// Name suggestions worth showing: one name per letter, only for voices still unnamed
